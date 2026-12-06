@@ -7,6 +7,9 @@ set -euo pipefail
 URL="${OHMYLIMIT_ZIP_URL:-https://github.com/usunmn/oh-my-limit/releases/latest/download/OhMyLimit-macOS-arm64.zip}"
 DEST="${OHMYLIMIT_APP:-/Applications/OhMyLimit.app}"
 BUNDLE_ID="local.ohmylimit.app"
+# Designated requirement of the "Oh My Limit Dev" release identity. A bare --verify accepts
+# any signature, including an ad-hoc one anyone can make. release.sh reads this line.
+REQUIREMENT='identifier "local.ohmylimit.app" and certificate leaf = H"b8491b51cc464bba26647bdda7d0e22bd3ee69b5"'
 
 fail() { printf 'Oh My Limit 설치 실패: %s\n' "$1" >&2; exit 1; }
 
@@ -23,7 +26,8 @@ curl -fL --proto '=https,file' --retry 2 -o "$WORK/app.zip" "$URL" || fail "내�
 /usr/bin/ditto -x -k "$WORK/app.zip" "$WORK/unpacked" || fail "압축을 풀지 못했습니다."
 APP="$WORK/unpacked/OhMyLimit.app"
 [[ -d "$APP" ]] || fail "내려받은 파일에 OhMyLimit.app이 없습니다."
-/usr/bin/codesign --verify --strict "$APP" 2>/dev/null || fail "앱 서명을 확인하지 못했습니다."
+/usr/bin/codesign --verify --strict -R="$REQUIREMENT" "$APP" 2>/dev/null \
+    || fail "앱 서명이 Oh My Limit 배포 서명과 일치하지 않습니다."
 
 if pgrep -f "$DEST/Contents/MacOS/OhMyLimit" >/dev/null; then
     printf '실행 중인 Oh My Limit을 종료합니다.\n'
