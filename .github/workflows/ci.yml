@@ -18,10 +18,10 @@ jobs:
           persist-credentials: false
       - name: Check shell syntax
         run: for f in scripts/*.sh scripts/oml; do bash -n "$f"; done
-      - name: Warm up python3
-        # The Antigravity fixtures run /usr/bin/python3, an Xcode shim whose first launch
-        # can outlast their 3-second timeouts.
-        run: time /usr/bin/python3 -c pass
+      - name: Debug fixture launch
+        run: |
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR:-unset}"; xcode-select -p; ls -d /Library/Developer/CommandLineTools 2>&1 || true
+          time (env -i HOME="$HOME" PATH="$PATH" LANG=en_US.UTF-8 CI=1 NO_COLOR=1 /usr/bin/python3 -c 'print("ok")' </dev/null 2>&1 & pid=$!; sleep 10; kill $pid 2>/dev/null && echo "HUNG after 10s"; wait $pid; echo "exit=$?")
       - name: Test
         run: scripts/test.sh
       - name: Build app bundle
