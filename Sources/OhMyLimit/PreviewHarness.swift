@@ -103,6 +103,12 @@ extension ApplicationDelegate {
             DispatchQueue.main.async {
                 host.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
+                if ProcessInfo.processInfo.environment["OML_CACHE_DISPLAY"] != nil,
+                   let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    let cached = URL(fileURLWithPath: output.replacingOccurrences(of: ".png", with: "-cache.png"))
+                    try? rep.representation(using: .png, properties: [:])?.write(to: cached)
+                }
                 do {
                     if CommandLine.arguments.contains("--capture-scroll-bottom") {
                         guard self.scrollPreviewToBottom(host) else { throw CocoaError(.featureUnsupported) }

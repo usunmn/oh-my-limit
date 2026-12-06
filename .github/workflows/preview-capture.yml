@@ -1,0 +1,34 @@
+name: Preview capture (throwaway)
+on:
+  push:
+    branches: [preview-history-capture]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: xcrun swift build
+      - name: Capture
+        run: |
+          BIN="$(xcrun swift build --show-bin-path)"
+          mkdir -p dist/previews
+          for ENTRY in history:0 history:1 history-new:0 normal:0; do
+            S="${ENTRY%:*}"; I="${ENTRY##*:}"
+            for A in light dark; do
+              OML_CACHE_DISPLAY=1 perl -e 'alarm 90; exec @ARGV' "$BIN/OhMyLimit" --preview "$S" \
+                --selected-account "$I" --appearance "$A" --capture "dist/previews/$S-$I-$A.png" \
+                || echo "capture exited $? for $S $I $A"
+            done
+          done
+          ls -la dist/previews
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: dist/previews
+          if-no-files-found: warn
