@@ -20,8 +20,13 @@ jobs:
         run: for f in scripts/*.sh scripts/oml; do bash -n "$f"; done
       - name: Debug fixture launch
         run: |
-          echo "DEVELOPER_DIR=${DEVELOPER_DIR:-unset}"; xcode-select -p; ls -d /Library/Developer/CommandLineTools 2>&1 || true
-          time (env -i HOME="$HOME" PATH="$PATH" LANG=en_US.UTF-8 CI=1 NO_COLOR=1 /usr/bin/python3 -c 'print("ok")' </dev/null 2>&1 & pid=$!; sleep 10; kill $pid 2>/dev/null && echo "HUNG after 10s"; wait $pid; echo "exit=$?")
+          clang -o /tmp/spawn .github/spawn-debug.c
+          for py in /usr/bin/python3 /opt/homebrew/bin/python3; do
+            d="$(mktemp -d)"; mkdir -m 700 "$d/cwd"
+            printf '#!%s\nimport sys, os\nprint("ran", sys.executable, os.getcwd())\n' "$py" > "$d/agy peer ; literal"
+            chmod 700 "$d/agy peer ; literal"
+            echo "== $py"; /tmp/spawn "$d/agy peer ; literal" "$d/cwd" "$d/out"; cat "$d/out"
+          done
       - name: Test
         run: scripts/test.sh
       - name: Build app bundle
