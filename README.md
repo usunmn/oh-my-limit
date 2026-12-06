@@ -14,7 +14,7 @@ Apple Silicon Mac, macOS 14 이상이 필요합니다. 터미널에서 한 줄�
 `/Applications`에 설치합니다.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/useonmn/oh-my-limit/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/usunmn/oh-my-limit/main/scripts/install.sh | bash
 ```
 
 설치하면 `oml` 명령도 `~/.local/bin`에 함께 설치됩니다.
@@ -28,7 +28,7 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
 `oml`을 찾을 수 없다고 나오면 `~/.local/bin`이 PATH에 없는 것입니다. 설치 스크립트가
 안내하는 한 줄을 실행하거나, 위의 `curl` 설치 명령을 다시 실행해도 업데이트됩니다.
 
-터미널을 쓰지 않는다면 [Releases](https://github.com/useonmn/oh-my-limit/releases)에서
+터미널을 쓰지 않는다면 [Releases](https://github.com/usunmn/oh-my-limit/releases)에서
 `OhMyLimit-macOS-arm64.zip`을 받아 압축을 풀고 `OhMyLimit.app`을 `Applications`로 옮깁니다.
 이 앱은 Apple 공증을 받지 않았으므로 브라우저로 받은 앱은 첫 실행이 차단될 수 있습니다.
 그때는 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**로 허용합니다.
@@ -175,7 +175,7 @@ Swift 6 이상이 포함된 Xcode 또는 Command Line Tools가 필요합니다.
 
 ```sh
 xcode-select --install          # Command Line Tools가 없을 때만
-git clone https://github.com/useonmn/oh-my-limit.git
+git clone https://github.com/usunmn/oh-my-limit.git
 cd oh-my-limit
 ./scripts/test.sh               # 테스트
 ./scripts/build-app.sh          # dist/OhMyLimit.app

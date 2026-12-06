@@ -2,7 +2,7 @@
 # oml: update, inspect, or remove Oh My Limit. Installed to ~/.local/bin by install.sh.
 set -euo pipefail
 
-REPO="useonmn/oh-my-limit"
+REPO="usunmn/oh-my-limit"
 APP="${OHMYLIMIT_APP:-/Applications/OhMyLimit.app}"
 BUNDLE_ID="local.ohmylimit.app"
 INSTALL_URL="${OHMYLIMIT_INSTALL_URL:-https://raw.githubusercontent.com/$REPO/main/scripts/install.sh}"

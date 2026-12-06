@@ -1,10 +1,10 @@
 #!/bin/bash
 # Installs the latest Oh My Limit release into /Applications:
-#   curl -fsSL https://raw.githubusercontent.com/useonmn/oh-my-limit/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/usunmn/oh-my-limit/main/scripts/install.sh | bash
 # OHMYLIMIT_ZIP_URL overrides the download (any curl URL, including file://).
 set -euo pipefail
 
-URL="${OHMYLIMIT_ZIP_URL:-https://github.com/useonmn/oh-my-limit/releases/latest/download/OhMyLimit-macOS-arm64.zip}"
+URL="${OHMYLIMIT_ZIP_URL:-https://github.com/usunmn/oh-my-limit/releases/latest/download/OhMyLimit-macOS-arm64.zip}"
 DEST="${OHMYLIMIT_APP:-/Applications/OhMyLimit.app}"
 BUNDLE_ID="local.ohmylimit.app"
 
