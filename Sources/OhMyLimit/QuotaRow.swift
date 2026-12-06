@@ -10,8 +10,7 @@ struct QuotaRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.panelSmall + 1) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.panelCompact) {
-                Text([window.label, durationLabel == window.label ? nil : durationLabel]
-                    .compactMap { $0 }.joined(separator: " · "))
+                Text(window.title)
                     .font(Theme.panelBody)
                     .lineLimit(1).help(window.label)
                 Spacer(minLength: Theme.panelCompact)
@@ -68,6 +67,14 @@ struct QuotaRow: View {
             duration = "\(remaining)분"
         }
         return "\(duration) 후 초기화"
+    }
+}
+
+extension CodexQuotaWindow {
+    /// The label, followed by the period when the label does not already name it.
+    var title: String {
+        let duration = windowDurationMins.map(CodexQuotaWindow.durationLabel(minutes:))
+        return [label, duration == label ? nil : duration].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

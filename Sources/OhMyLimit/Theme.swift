@@ -63,6 +63,15 @@ enum Theme {
     static let compact: CGFloat = 8
     static let gap: CGFloat = 12
     static let barHeight: CGFloat = 4
+    static let historyChartHeight: CGFloat = 84
+    /// Seven-day chart lines in a fixed order, never cycled. Light/dark pairs pass the dataviz
+    /// palette validator for adjacent colour-blind separation; the legend names every line.
+    static let historySeries: [Color] = [
+        adaptive(light: 0x257DE0, dark: 0x338CED), adaptive(light: 0xF47230, dark: 0xE76624),
+        adaptive(light: 0x00B894, dark: 0x00A888), adaptive(light: 0xF2A600, dark: 0xD28E05),
+        adaptive(light: 0xEE7FAC, dark: 0xE24D8B), adaptive(light: 0x008A17, dark: 0x0AAC23),
+        adaptive(light: 0x6A4CE2, dark: 0x9887EF), adaptive(light: 0xEC4647, dark: 0xEB6263),
+    ]
     static let account = Font.system(size: 14, weight: .semibold)
     static let body = Font.system(size: 13)
     static let caption = Font.system(size: 11)

@@ -109,6 +109,8 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
   고른 한도가 서버 응답에서 모두 사라지면 전체를 다시 보여 줍니다.
   Antigravity의 한도는 모델별이 아니라 묶음별입니다(Gemini, Claude + GPT 공용, Gemini (Argon) 등).
   예를 들어 Opus와 Sonnet, GPT는 같은 Claude + GPT 한도를 함께 씁니다.
+- 선택한 계정의 **7일 기록**을 누르면 최근 7일 동안 한도별 사용률이 선 그래프로 펼쳐져, 언제 많이 썼는지 볼 수 있습니다.
+  처음에는 접혀 있고 패널을 닫으면 다시 접힙니다. 기록은 앱이 켜져 있는 동안 조회할 때마다 쌓입니다.
 - 패널은 시스템의 밝게/어둡게 모드를 따르며, macOS 26 이상에서는 Liquid Glass로 표시됩니다.
 
 ## 표시와 갱신
@@ -157,7 +159,11 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
   ~/Library/Application Support/OhMyLimit/
     accounts.json                  # 계정 목록 (버전 3)
     snapshots/<account UUID>.json  # 계정별 마지막 사용량
+    usage-history.json             # 최근 7일 사용률 기록
   ```
+
+  사용률 기록은 이 Mac에만 저장하며 계정 UUID, 한도 ID, 시각, 비율만 담고 이메일·이름·토큰은 넣지 않습니다.
+  7일이 지난 값과 연결을 해제한 계정의 기록은 지웁니다.
 
   캐시는 계정 UUID·경로·서비스·인증 방식, 직접 연결은 로그인한 계정 ID까지 일치할 때만 복원합니다.
 - 예전 버전에서 Codex CLI 또는 Claude Code 로그인을 빌려 쓰던 계정은 앱을 열 때 목록에서
@@ -169,7 +175,7 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
 
 1. 앱 설정에서 **로그인 시 실행**을 끄거나 **시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램**에서 Oh My Limit을 제거합니다.
 2. 메뉴바의 Oh My Limit을 종료하고 `/Applications/OhMyLimit.app`을 삭제합니다.
-3. (선택) 계정 목록과 마지막 사용량: `~/Library/Application Support/OhMyLimit/` 폴더를 삭제합니다.
+3. (선택) 계정 목록, 마지막 사용량, 7일 기록: `~/Library/Application Support/OhMyLimit/` 폴더를 삭제합니다.
 4. (선택) 로그인 토큰: 키체인 접근 앱에서 서비스 이름이 `local.ohmylimit.codex.oauth`,
    `local.ohmylimit.claude.oauth`, `local.ohmylimit.antigravity.oauth`인 항목을 삭제합니다.
 5. (선택) 앱 환경설정: `defaults delete local.ohmylimit.app`을 실행합니다.

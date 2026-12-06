@@ -204,4 +204,34 @@ enum PreviewFixtures {
         }
         return states
     }
+
+    /// Seven days of made-up half-hourly samples ending at `now`. Five-hour windows climb during
+    /// 10:00-19:00 KST, peak higher on some days, and reset every five hours; weekly windows climb
+    /// to their current value.
+    static func history(for accounts: [AccountState]) -> UsageHistory {
+        var history = UsageHistory()
+        let steps = Int(UsageHistory.retention / 1_800)
+        let peaks: [Double] = [35, 60, 85, 45, 95, 25, 15]
+        for step in 0...steps {
+            let date = now.addingTimeInterval(Double(step - steps) * 1_800)
+            let hour = Int(date.timeIntervalSince1970 / 3_600) % 24
+            let peak = peaks[Int(date.timeIntervalSince1970 / 86_400) % 7]
+            history.record(accounts.map { state in
+                guard let snapshot = state.snapshot else { return state }
+                var sampled = state
+                sampled.snapshot = CodexUsageSnapshot(identity: snapshot.identity, windows: snapshot.windows.map { window in
+                    let used: Double
+                    if window.isWeekly {
+                        used = window.usedPercent * Double(step) / Double(steps)
+                    } else {
+                        used = (1..<10).contains(hour) ? peak * Double(step % 10) / 9 : 0
+                    }
+                    return CodexQuotaWindow(id: window.id, label: window.label, usedPercent: used.rounded(),
+                                            windowDurationMins: window.windowDurationMins, resetsAt: window.resetsAt)
+                }, fetchedAt: date)
+                return sampled
+            }, at: date)
+        }
+        return history
+    }
 }
