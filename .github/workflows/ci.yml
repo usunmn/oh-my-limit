@@ -18,24 +18,11 @@ jobs:
           persist-credentials: false
       - name: Check shell syntax
         run: for f in scripts/*.sh scripts/oml; do bash -n "$f"; done
-      # The Antigravity fixtures launch /usr/bin/python3 under 3-second timeouts. Its first
-      # launch and parallel launches on a 3-core runner both overrun them.
-      - name: Warm up python3
-        run: /usr/bin/python3 -c pass
-      - name: Debug injection environment
-        continue-on-error: true
-        run: |
-          csrutil status || true
-          sysctl -n kern.bootargs 2>/dev/null || nvram boot-args 2>&1 || true
-          ls -d /Applications/*Chrome*.app /Applications/*Firefox*.app 2>/dev/null || true
-          printf '#include <stdio.h>\n#include <stdlib.h>\n__attribute__((constructor)) static void m(void){FILE*f=fopen(getenv("MARK"),"w");if(f)fclose(f);}\n' > /tmp/i.c
-          xcrun clang -dynamiclib -o /tmp/i.dylib /tmp/i.c
-          for exe in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" /Applications/Firefox.app/Contents/MacOS/firefox; do
-            [ -x "$exe" ] || continue
-            codesign -dv "$exe" 2>&1 | grep -E 'flags=|TeamIdentifier' || true
-            rm -f /tmp/mark; MARK=/tmp/mark DYLD_INSERT_LIBRARIES=/tmp/i.dylib "$exe" --version >/dev/null 2>&1 || true
-            [ -e /tmp/mark ] && echo "INJECTED: $exe" || echo "blocked: $exe"
-          done
+      # The first launch of a freshly built test bundle is slow enough to trip the Antigravity
+      # fixtures' 3-second timeouts, and so are parallel tests on a 3-core runner. Launch the
+      # bundle once, then run every test serially.
+      - name: Build and launch tests once
+        run: scripts/test.sh --filter AntigravityClientTests || true
       - name: Test
         run: scripts/test.sh --no-parallel
       - name: Build app bundle
