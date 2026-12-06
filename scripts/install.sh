@@ -11,26 +11,26 @@ BUNDLE_ID="local.ohmylimit.app"
 # any signature, including an ad-hoc one anyone can make. release.sh reads this line.
 REQUIREMENT='identifier "local.ohmylimit.app" and certificate leaf = H"7a8f35935093d09321ac81fbf23df6b80e1c2a82"'
 
-fail() { printf 'Oh My Limit 설치 실패: %s\n' "$1" >&2; exit 1; }
+fail() { printf 'Oh My Limit install failed: %s\n' "$1" >&2; exit 1; }
 
-[[ "$(uname -s)" == "Darwin" ]] || fail "macOS에서만 설치할 수 있습니다."
-[[ "$(uname -m)" == "arm64" ]] || fail "Apple Silicon(arm64) Mac 전용 빌드입니다."
+[[ "$(uname -s)" == "Darwin" ]] || fail "requires macOS."
+[[ "$(uname -m)" == "arm64" ]] || fail "requires an Apple Silicon (arm64) Mac."
 MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
-(( MAJOR >= 14 )) || fail "macOS 14 이상이 필요합니다."
+(( MAJOR >= 14 )) || fail "requires macOS 14 or later."
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/OhMyLimit-install.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-printf '내려받는 중: %s\n' "$URL"
-curl -fL --proto '=https,file' --retry 2 -o "$WORK/app.zip" "$URL" || fail "내려받지 못했습니다."
-/usr/bin/ditto -x -k "$WORK/app.zip" "$WORK/unpacked" || fail "압축을 풀지 못했습니다."
+printf 'Downloading Oh My Limit...\n'
+curl -fsSL --proto '=https,file' --retry 2 -o "$WORK/app.zip" "$URL" || fail "download failed."
+/usr/bin/ditto -x -k "$WORK/app.zip" "$WORK/unpacked" || fail "could not unzip the download."
 APP="$WORK/unpacked/OhMyLimit.app"
-[[ -d "$APP" ]] || fail "내려받은 파일에 OhMyLimit.app이 없습니다."
+[[ -d "$APP" ]] || fail "the download has no OhMyLimit.app."
 /usr/bin/codesign --verify --strict -R="$REQUIREMENT" "$APP" 2>/dev/null \
-    || fail "앱 서명이 Oh My Limit 배포 서명과 일치하지 않습니다."
+    || fail "the app is not signed by the Oh My Limit release key."
 
 if pgrep -f "$DEST/Contents/MacOS/OhMyLimit" >/dev/null; then
-    printf '실행 중인 Oh My Limit을 종료합니다.\n'
+    printf 'Quitting the running Oh My Limit...\n'
     osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
     for _ in $(seq 1 20); do
         pgrep -f "$DEST/Contents/MacOS/OhMyLimit" >/dev/null || break
@@ -38,11 +38,11 @@ if pgrep -f "$DEST/Contents/MacOS/OhMyLimit" >/dev/null; then
     done
 fi
 
-rm -rf "$DEST" || fail "$DEST 를 교체할 권한이 없습니다."
-/usr/bin/ditto "$APP" "$DEST" || fail "$DEST 에 복사하지 못했습니다."
+rm -rf "$DEST" || fail "no permission to replace $DEST."
+/usr/bin/ditto "$APP" "$DEST" || fail "could not copy to $DEST."
 /usr/bin/xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
-printf '설치했습니다: %s\n' "$DEST"
+printf 'Installed %s\n' "$DEST"
 
 # The release carries its own oml; older releases do not. Replace via rename so a running
 # `oml update` keeps reading its old file.
@@ -52,8 +52,8 @@ if [[ -f "$DEST/Contents/Resources/oml" ]]; then
     /usr/bin/install -m 755 "$DEST/Contents/Resources/oml" "$BIN_DIR/.oml.new"
     mv -f "$BIN_DIR/.oml.new" "$BIN_DIR/oml"
     case ":$PATH:" in
-        *":$BIN_DIR:"*) printf '업데이트와 제거는 oml update / oml uninstall 로 할 수 있습니다.\n' ;;
-        *) printf 'oml 명령을 쓰려면 다음을 실행하세요: echo '\''export PATH="$HOME/.local/bin:$PATH"'\'' >> ~/.zshrc\n' ;;
+        *":$BIN_DIR:"*) printf 'Update with: oml update   Remove with: oml uninstall\n' ;;
+        *) printf 'To use the oml command, run: echo '\''export PATH="$HOME/.local/bin:$PATH"'\'' >> ~/.zshrc\n' ;;
     esac
 fi
 open "$DEST"
