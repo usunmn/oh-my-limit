@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     private var monitor: UsageMonitor?
+    private var alertNotifier: UsageAlertNotifier?
     private var statusItem: NSStatusItem?
     private let panel = PopoverPanel()
     private let selection = AccountSelection()
@@ -33,6 +34,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
                 .appendingPathComponent("OhMyLimit", isDirectory: true)
         let model = UsageMonitor(store: AccountStore(directory: dataDirectory))
         monitor = model
+        alertNotifier = UsageAlertNotifier(monitor: model)
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem = item
