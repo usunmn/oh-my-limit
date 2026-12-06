@@ -28,6 +28,9 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
 `oml`을 찾을 수 없다고 나오면 `~/.local/bin`이 PATH에 없는 것입니다. 설치 스크립트가
 안내하는 한 줄을 실행하거나, 위의 `curl` 설치 명령을 다시 실행해도 업데이트됩니다.
 
+앱도 실행하고 조금 뒤, 그 뒤로는 하루에 한 번 새 릴리스를 확인합니다. 새 버전이 있으면 메뉴바 패널에
+**업데이트** 버튼이 나타납니다. 누르면 `oml update`와 같은 설치 스크립트가 서명을 확인하고 앱을 교체한 뒤 다시 엽니다.
+
 터미널을 쓰지 않는다면 [Releases](https://github.com/usunmn/oh-my-limit/releases)에서
 `OhMyLimit-macOS-arm64.zip`을 받아 압축을 풀고 `OhMyLimit.app`을 `Applications`로 옮깁니다.
 이 앱은 Apple 공증을 받지 않았으므로 브라우저로 받은 앱은 첫 실행이 차단될 수 있습니다.
@@ -140,7 +143,9 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
     (`antigravity-hub-auto-updater-…run.app`)에서 최신 버전 번호만 확인해 요청에 씁니다.
     로그인 정보는 이 서버로 보내지 않습니다.
   - Antigravity 로컬 연결: `127.0.0.1`의 로컬 서버. 로컬 서버의 자체 서명 인증서는 루프백 주소에서만 허용합니다.
-- 리다이렉트를 따라가지 않고 공유 쿠키를 쓰지 않습니다. 브라우저 로그인 콜백은 무작위 state와
+  - 업데이트 확인: `github.com`. 최신 릴리스 주소가 리다이렉트하는 태그 주소에서 버전 번호만 읽습니다.
+    **업데이트**를 누르면 설치 스크립트가 `raw.githubusercontent.com`과 GitHub 릴리스에서 앱을 받습니다.
+- 업데이트 확인 말고는 리다이렉트를 따라가지 않고, 공유 쿠키는 쓰지 않습니다. 브라우저 로그인 콜백은 무작위 state와
   PKCE를 검증하는 루프백 서버로 받습니다.
 - 로그인 토큰은 계정별로 앱 전용 키체인 서비스(`local.ohmylimit.codex.oauth`,
   `local.ohmylimit.claude.oauth`, `local.ohmylimit.antigravity.oauth`)에만 저장하고,

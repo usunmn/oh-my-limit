@@ -60,7 +60,7 @@ extension ApplicationDelegate {
             previewFlow.showingSettings = true
             previewFlow.measuredHeight = Theme.settingsHeight(accountCount: model.accounts.count)
             content = AnyView(LivePopover(
-                monitor: model, selection: AccountSelection(), flow: previewFlow,
+                monitor: model, selection: AccountSelection(), flow: previewFlow, updates: UpdateChecker(),
                 actions: PopoverActions(), settingsView: settings
             ).frame(width: Theme.settingsWidth, height: Theme.settingsHeight(accountCount: model.accounts.count)))
         } else {

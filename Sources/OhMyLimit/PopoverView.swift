@@ -181,6 +181,7 @@ struct PopoverActions {
     var addAccount: () -> Void = {}
     var quit: () -> Void = {}
     var dismissNotice: () -> Void = {}
+    var update: () -> Void = {}
     var refresh: (UUID) -> Void = { _ in }
     var authorizeKeychain: (UUID) -> Void = { _ in }
     var login: (UUID) -> Void = { _ in }
@@ -205,6 +206,8 @@ struct PopoverView: View {
     var preview = false
     var selectedID: UUID?
     var measuredHeight: CGFloat = Theme.panelMinimumHeight
+    var availableVersion: String?
+    var updating = false
     var actions = PopoverActions()
     @StateObject private var drag = RingDragState()
 
@@ -215,10 +218,10 @@ struct PopoverView: View {
     /// Measure the selected detail only; the header and account selector stay fixed.
     static func height(
         for accounts: [AccountState], notice: String? = nil,
-        now: Date = .now, preview: Bool = false, selectedID: UUID? = nil
+        now: Date = .now, preview: Bool = false, selectedID: UUID? = nil, availableVersion: String? = nil
     ) -> CGFloat {
         let view = PopoverView(accounts: accounts, notice: notice, now: now,
-                               preview: preview, selectedID: selectedID)
+                               preview: preview, selectedID: selectedID, availableVersion: availableVersion)
         let host = NSHostingView(rootView: view.naturalLayout)
         return min(Theme.panelMaximumHeight, max(Theme.panelMinimumHeight, ceil(host.fittingSize.height)))
     }
@@ -367,6 +370,25 @@ struct PopoverView: View {
 
     private func content(scrolling: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.panelGap) {
+            if let availableVersion {
+                HStack(spacing: Theme.panelCompact) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.panelSmall) {
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.mint).accessibilityHidden(true)
+                        Text("새 버전 \(availableVersion)")
+                    }
+                    Spacer(minLength: 0)
+                    if updating {
+                        ProgressView().controlSize(.mini)
+                        Text("업데이트 중…").foregroundStyle(Theme.panelSecondary)
+                    } else {
+                        Button("업데이트", action: actions.update)
+                            .buttonStyle(.borderless).controlSize(.small).foregroundStyle(Theme.mint)
+                            .help("새 버전을 설치하고 앱을 다시 엽니다")
+                    }
+                }
+                .font(Theme.panelCaption)
+                .padding(.horizontal, Theme.panelPadding)
+            }
             if let notice {
                 HStack(alignment: .top, spacing: Theme.panelCompact) {
                     WarningLabel(text: notice)
@@ -441,6 +463,7 @@ struct LivePopover: View {
     @ObservedObject var monitor: UsageMonitor
     @ObservedObject var selection: AccountSelection
     @ObservedObject var flow: PopoverFlow
+    @ObservedObject var updates: UpdateChecker
     let actions: PopoverActions
     let settingsView: AnyView
 
@@ -471,7 +494,8 @@ struct LivePopover: View {
             } else {
                 PopoverView(
                     accounts: monitor.accounts, notice: monitor.notice, now: flow.now,
-                    selectedID: selection.selectedID, measuredHeight: flow.measuredHeight, actions: actions
+                    selectedID: selection.selectedID, measuredHeight: flow.measuredHeight,
+                    availableVersion: updates.availableVersion, updating: updates.isUpdating, actions: actions
                 )
             }
         }

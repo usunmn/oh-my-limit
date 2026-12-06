@@ -11,6 +11,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     private let panel = PopoverPanel()
     private let selection = AccountSelection()
     private let flow = PopoverFlow()
+    private let updates = UpdateChecker()
     var previewWindow: NSWindow?
     var previewDirectory: URL?
     private var timer: Timer?
@@ -35,6 +36,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         let model = UsageMonitor(store: AccountStore(directory: dataDirectory))
         monitor = model
         alertNotifier = UsageAlertNotifier(monitor: model)
+        updates.start()
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem = item
@@ -54,11 +56,12 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.contentViewController = NSHostingController(rootView: LivePopover(
-            monitor: model, selection: selection, flow: flow, actions: actions,
+            monitor: model, selection: selection, flow: flow, updates: updates, actions: actions,
             settingsView: AnyView(settingsView(for: model))
         ))
         subscription = model.$accounts.combineLatest(model.$notice)
             .combineLatest(flow.$showingSettings)
+            .combineLatest(updates.$availableVersion)
             .sink { [weak self] _ in
                 // @Published emits before storage commits. Native sizing can
                 // render LivePopover, so wait until it can read the new state.
@@ -151,6 +154,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             addAccount: { [weak self] in self?.showSettings() },
             quit: { NSApp.terminate(nil) },
             dismissNotice: { [weak self] in self?.monitor?.clearNotice() },
+            update: { [weak self] in self?.updates.update() },
             refresh: { [weak self] id in self?.monitor?.refresh(id) },
             authorizeKeychain: { [weak self] id in self?.monitor?.authorizeKeychain(id) },
             login: { [weak self] id in self?.login(id) },
@@ -246,7 +250,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         let height = flow.showingSettings
             ? Theme.settingsHeight(accountCount: monitor.accounts.count)
             : PopoverView.height(for: monitor.accounts, notice: monitor.notice,
-                                 now: now, selectedID: selection.selectedID)
+                                 now: now, selectedID: selection.selectedID,
+                                 availableVersion: updates.availableVersion)
         flow.measuredHeight = height
         setPanelContentSize(NSSize(
             width: flow.showingSettings ? Theme.settingsWidth : Theme.width, height: height
