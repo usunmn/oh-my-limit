@@ -132,6 +132,10 @@ windows, stale data, login waiting, and errors in both appearances.
   It requests access to the selected account's saved credentials without
   browser login. Disable it during refresh/login; explain the macOS
   "항상 허용" choice without promising access after Keychain resets or locks.
+- `UsageHistoryChart`: a "7일 기록" toggle at the end of the freshness line expands a
+  seven-day line chart, 0-100%, one line per visible window in fixed categorical colors
+  with a text legend. Collapsed by default and on panel close. Under two samples it shows
+  "기록이 쌓이는 중이에요". VoiceOver reads each window's peak and when it happened.
 - `EmptyState`: brief explanation and one real connection action that opens settings.
 - `SettingsView`:
   "로그인 시 실행" reflects the system login-item status, including pending approval.

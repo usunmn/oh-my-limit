@@ -7,6 +7,7 @@ import SwiftUI
 final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     private var monitor: UsageMonitor?
     private var alertNotifier: UsageAlertNotifier?
+    private var historyRecorder: UsageHistoryRecorder?
     private var statusItem: NSStatusItem?
     private let panel = PopoverPanel()
     private let selection = AccountSelection()
@@ -36,6 +37,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         let model = UsageMonitor(store: AccountStore(directory: dataDirectory))
         monitor = model
         alertNotifier = UsageAlertNotifier(monitor: model)
+        let recorder = UsageHistoryRecorder(monitor: model)
+        historyRecorder = recorder
         updates.start()
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -56,7 +59,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.contentViewController = NSHostingController(rootView: LivePopover(
-            monitor: model, selection: selection, flow: flow, updates: updates, actions: actions,
+            monitor: model, selection: selection, flow: flow, updates: updates, recorder: recorder, actions: actions,
             settingsView: AnyView(settingsView(for: model))
         ))
         subscription = model.$accounts.combineLatest(model.$notice)
@@ -160,7 +163,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             login: { [weak self] id in self?.login(id) },
             cancel: { [weak self] id in self?.monitor?.cancel(id) },
             disconnect: { [weak self] id in self?.monitor?.disconnect(id) },
-            moveAccount: { [weak self] id, index in _ = self?.monitor?.move(id, to: index) }
+            moveAccount: { [weak self] id, index in _ = self?.monitor?.move(id, to: index) },
+            toggleHistory: { [weak self] in self?.toggleHistory() }
         )
     }
 
@@ -244,14 +248,15 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updatePanelSize() {
-        guard let monitor else { return }
+        guard let monitor, let historyRecorder else { return }
         let now = Date()
         flow.now = now
         let height = flow.showingSettings
             ? Theme.settingsHeight(accountCount: monitor.accounts.count)
             : PopoverView.height(for: monitor.accounts, notice: monitor.notice,
                                  now: now, selectedID: selection.selectedID,
-                                 availableVersion: updates.availableVersion)
+                                 availableVersion: updates.availableVersion,
+                                 history: historyRecorder.history, showingHistory: flow.showingHistory)
         flow.measuredHeight = height
         setPanelContentSize(NSSize(
             width: flow.showingSettings ? Theme.settingsWidth : Theme.width, height: height
@@ -266,10 +271,16 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         if !flow.showingSettings { updatePanelSize() }
     }
 
+    private func toggleHistory() {
+        flow.showingHistory.toggle()
+        updatePanelSize()
+    }
+
     private func closePanel() {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         flow.showingSettings = false
+        flow.showingHistory = false
         // Do not steal focus back if the user already switched to another app.
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
            let previousApplication, !previousApplication.isTerminated {

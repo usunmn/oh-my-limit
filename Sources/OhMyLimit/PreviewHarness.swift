@@ -61,17 +61,22 @@ extension ApplicationDelegate {
             previewFlow.measuredHeight = Theme.settingsHeight(accountCount: model.accounts.count)
             content = AnyView(LivePopover(
                 monitor: model, selection: AccountSelection(), flow: previewFlow, updates: UpdateChecker(),
-                actions: PopoverActions(), settingsView: settings
+                recorder: UsageHistoryRecorder(monitor: model), actions: PopoverActions(), settingsView: settings
             ).frame(width: Theme.settingsWidth, height: Theme.settingsHeight(accountCount: model.accounts.count)))
         } else {
             let accounts = PreviewFixtures.accounts(scenario)
             let index = argument("--selected-account").flatMap(Int.init) ?? 0
             let selectedID = accounts.indices.contains(index) ? accounts[index].id : accounts.first?.id
+            // "history" expands the chart over made-up samples; "history-new" expands it before any.
+            let showingHistory = scenario.hasPrefix("history")
+            let history = scenario == "history" ? PreviewFixtures.history(for: accounts) : UsageHistory()
             content = AnyView(PopoverView(
                 accounts: accounts, notice: nil,
                 now: PreviewFixtures.now, preview: true, selectedID: selectedID,
                 measuredHeight: PopoverView.height(for: accounts, now: PreviewFixtures.now,
-                                                  preview: true, selectedID: selectedID),
+                                                  preview: true, selectedID: selectedID,
+                                                  history: history, showingHistory: showingHistory),
+                history: history, showingHistory: showingHistory,
                 actions: PopoverActions()
             ))
         }

@@ -78,7 +78,7 @@ public final class UsageMonitor: ObservableObject {
     private var retryDates: [UUID: Date] = [:]
     private var failures: [UUID: Int] = [:]
     private var previousLoginIdentities: [UUID: CodexIdentity] = [:]
-    private var configurationReadable = true
+    public private(set) var configurationReadable = true
 
     private struct CachedSnapshot: Codable {
         let homePath: String

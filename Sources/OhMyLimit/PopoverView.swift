@@ -10,6 +10,9 @@ struct AccountCard: View {
     let login: () -> Void
     let cancel: () -> Void
     let disconnect: () -> Void
+    let history: UsageHistory
+    let showingHistory: Bool
+    let toggleHistory: () -> Void
     @AppStorage("hideEmails") private var hideEmails = false
 
     var body: some View {
@@ -133,17 +136,38 @@ struct AccountCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let snapshot = state.snapshot {
-                HStack(spacing: Theme.panelSmall) {
-                    if state.isRefreshing { ProgressView().controlSize(.mini) }
-                    Text("마지막 확인 · \(ageDescription(snapshot.fetchedAt))")
-                    if state.isStale(at: now) {
-                        Text("· 이전 값").foregroundStyle(Theme.panelPrimary)
+                let charted = state.visibleWindows.contains(where: \.usageKnown)
+                HStack(spacing: Theme.panelCompact) {
+                    HStack(spacing: Theme.panelSmall) {
+                        if state.isRefreshing { ProgressView().controlSize(.mini) }
+                        Text("마지막 확인 · \(ageDescription(snapshot.fetchedAt))")
+                        if state.isStale(at: now) {
+                            Text("· 이전 값").foregroundStyle(Theme.panelPrimary)
+                        }
+                    }
+                    .foregroundStyle(Theme.panelSecondary)
+                    .help(snapshot.fetchedAt.formatted(date: .complete, time: .complete))
+                    .accessibilityElement(children: .combine)
+                    if charted {
+                        Spacer(minLength: 0)
+                        Button(action: toggleHistory) {
+                            HStack(spacing: 2) {
+                                Text("7일 기록")
+                                Image(systemName: showingHistory ? "chevron.up" : "chevron.down")
+                                    .imageScale(.small)
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.panelPrimary)
+                        .help(showingHistory ? "7일 기록 접기" : "최근 7일 사용량 보기")
+                        .accessibilityLabel("최근 7일 사용량")
+                        .accessibilityValue(showingHistory ? "펼침" : "접힘")
                     }
                 }
                 .font(Theme.panelCaption)
-                .foregroundStyle(Theme.panelSecondary)
-                .help(snapshot.fetchedAt.formatted(date: .complete, time: .complete))
-                .accessibilityElement(children: .combine)
+                if charted && showingHistory {
+                    UsageHistoryChart(state: state, history: history, now: now)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,6 +212,7 @@ struct PopoverActions {
     var cancel: (UUID) -> Void = { _ in }
     var disconnect: (UUID) -> Void = { _ in }
     var moveAccount: (UUID, Int) -> Void = { _, _ in }
+    var toggleHistory: () -> Void = {}
 }
 
 @MainActor
@@ -208,6 +233,8 @@ struct PopoverView: View {
     var measuredHeight: CGFloat = Theme.panelMinimumHeight
     var availableVersion: String?
     var updating = false
+    var history = UsageHistory()
+    var showingHistory = false
     var actions = PopoverActions()
     @StateObject private var drag = RingDragState()
 
@@ -218,10 +245,12 @@ struct PopoverView: View {
     /// Measure the selected detail only; the header and account selector stay fixed.
     static func height(
         for accounts: [AccountState], notice: String? = nil,
-        now: Date = .now, preview: Bool = false, selectedID: UUID? = nil, availableVersion: String? = nil
+        now: Date = .now, preview: Bool = false, selectedID: UUID? = nil, availableVersion: String? = nil,
+        history: UsageHistory = UsageHistory(), showingHistory: Bool = false
     ) -> CGFloat {
         let view = PopoverView(accounts: accounts, notice: notice, now: now,
-                               preview: preview, selectedID: selectedID, availableVersion: availableVersion)
+                               preview: preview, selectedID: selectedID, availableVersion: availableVersion,
+                               history: history, showingHistory: showingHistory)
         let host = NSHostingView(rootView: view.naturalLayout)
         return min(Theme.panelMaximumHeight, max(Theme.panelMinimumHeight, ceil(host.fittingSize.height)))
     }
@@ -433,7 +462,10 @@ struct PopoverView: View {
             authorizeKeychain: { actions.authorizeKeychain(state.id) },
             login: { actions.login(state.id) },
             cancel: { actions.cancel(state.id) },
-            disconnect: { actions.disconnect(state.id) }
+            disconnect: { actions.disconnect(state.id) },
+            history: history,
+            showingHistory: showingHistory,
+            toggleHistory: actions.toggleHistory
         )
         .padding(Theme.panelPadding)
     }
@@ -455,6 +487,7 @@ struct PopoverView: View {
 @MainActor
 final class PopoverFlow: ObservableObject {
     @Published var showingSettings = false
+    @Published var showingHistory = false
     @Published var measuredHeight = Theme.panelMinimumHeight
     @Published var now = Date()
 }
@@ -464,6 +497,7 @@ struct LivePopover: View {
     @ObservedObject var selection: AccountSelection
     @ObservedObject var flow: PopoverFlow
     @ObservedObject var updates: UpdateChecker
+    @ObservedObject var recorder: UsageHistoryRecorder
     let actions: PopoverActions
     let settingsView: AnyView
 
@@ -495,7 +529,8 @@ struct LivePopover: View {
                 PopoverView(
                     accounts: monitor.accounts, notice: monitor.notice, now: flow.now,
                     selectedID: selection.selectedID, measuredHeight: flow.measuredHeight,
-                    availableVersion: updates.availableVersion, updating: updates.isUpdating, actions: actions
+                    availableVersion: updates.availableVersion, updating: updates.isUpdating,
+                    history: recorder.history, showingHistory: flow.showingHistory, actions: actions
                 )
             }
         }
