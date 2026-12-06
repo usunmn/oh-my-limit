@@ -54,7 +54,7 @@ public enum MenuBarPresentation {
     }
 
     /// Compact countdown for the menu bar: "3d15h", "15h", or "42m".
-    static func resetCountdown(until date: Date, from now: Date) -> String {
+    public static func resetCountdown(until date: Date, from now: Date) -> String {
         let minutes = max(1, Int(date.timeIntervalSince(now) / 60))
         let days = minutes / 1_440
         let hours = (minutes % 1_440) / 60

@@ -25,6 +25,9 @@ struct SettingsView: View {
     let setVisibleWindows: (UUID, Set<String>?) -> Void
     var initialProvider: AccountProvider = .codex
     @StateObject private var draft = AccountDraft()
+    @AppStorage("hideEmails") private var hideEmails = false
+    @AppStorage(UsageAlertNotifier.thresholdKey) private var alertThreshold = UsageAlertNotifier.defaultThreshold
+    @State private var notificationsDenied = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -38,6 +41,7 @@ struct SettingsView: View {
             draft.selectedProvider = initialProvider
             launchAtLogin.refreshStatus()
         }
+        .task { notificationsDenied = await UsageAlertNotifier.notificationsDenied() }
     }
 
     private var settingsContent: some View {
@@ -55,6 +59,19 @@ struct SettingsView: View {
                 }
                 if let error = launchAtLogin.errorMessage {
                     WarningLabel(text: error)
+                }
+                Toggle("이메일 숨기기", isOn: $hideEmails)
+                    .font(Theme.settingsBody)
+                Picker("사용량 알림", selection: $alertThreshold) {
+                    Text("끄기").tag(0)
+                    Text("70%").tag(70)
+                    Text("80%").tag(80)
+                    Text("90%").tag(90)
+                }
+                .font(Theme.settingsBody)
+                if alertThreshold > 0 && notificationsDenied {
+                    Text("시스템 설정 → 알림에서 Oh My Limit을 허용해 주세요.")
+                        .font(Theme.caption)
                 }
             }
             if let notice = monitor.notice {
@@ -179,6 +196,7 @@ private struct AccountSettingsRow: View {
     let onMoveLeft: (() -> Void)?
     let onMoveRight: (() -> Void)?
     @StateObject private var draft = AliasDraft()
+    @AppStorage("hideEmails") private var hideEmails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.small) {
@@ -319,7 +337,8 @@ private struct AccountSettingsRow: View {
         } else {
             method = "로컬 연결"
         }
-        guard let email = state.profile.oauthIdentity?.email ?? state.snapshot?.identity.email else { return method }
+        guard !hideEmails,
+              let email = state.profile.oauthIdentity?.email ?? state.snapshot?.identity.email else { return method }
         return "\(method) · \(email)"
     }
 

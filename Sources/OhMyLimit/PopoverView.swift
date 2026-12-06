@@ -10,6 +10,7 @@ struct AccountCard: View {
     let login: () -> Void
     let cancel: () -> Void
     let disconnect: () -> Void
+    @AppStorage("hideEmails") private var hideEmails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.panelGap) {
@@ -24,16 +25,20 @@ struct AccountCard: View {
                     if let snapshot = state.snapshot {
                         let plan = state.profile.provider == .codex
                             ? snapshot.identity.planType?.capitalized : snapshot.identity.planType
-                        let identity = [snapshot.identity.email, plan]
-                            .compactMap { $0 }.joined(separator: " · ")
-                        Text(identity.isEmpty
-                             ? (state.profile.provider == .antigravity ? "로컬 계정 · 이메일 미제공" : "계정 정보 미제공")
-                             : identity)
-                            .font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
-                            .lineLimit(1).help(snapshot.identity.email ?? "")
+                        let email = hideEmails ? nil : snapshot.identity.email
+                        let identity = [email, plan].compactMap { $0 }.joined(separator: " · ")
+                        if !identity.isEmpty || snapshot.identity.email == nil {
+                            Text(identity.isEmpty
+                                 ? (state.profile.provider == .antigravity ? "로컬 계정 · 이메일 미제공" : "계정 정보 미제공")
+                                 : identity)
+                                .font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
+                                .lineLimit(1).help(email ?? "")
+                        }
                     } else if let email = state.profile.oauthIdentity?.email {
-                        Text(email).font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
-                            .lineLimit(1).help(email)
+                        if !hideEmails {
+                            Text(email).font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
+                                .lineLimit(1).help(email)
+                        }
                     } else {
                         Text(accountDescription)
                             .font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
