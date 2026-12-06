@@ -56,14 +56,27 @@ final class AntigravityLoopbackFixture: @unchecked Sendable {
             var data = data
             if let chunk { data.append(chunk) }
             guard data.count <= 16_384 else { connection.cancel(); return }
-            let request = String(decoding: data, as: UTF8.self)
-            if request.contains("\r\n\r\n") {
+            // Closing with request bytes still unread makes the kernel reset the connection,
+            // which can cut off the response the client is still reading.
+            if let head = data.range(of: Data("\r\n\r\n".utf8)),
+               data.count >= head.upperBound + Self.contentLength(data[..<head.lowerBound]) {
+                let request = String(decoding: data, as: UTF8.self)
                 self.received.append(request)
                 let response = self.handler(request)
                 connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
             } else if !complete && error == nil { self.receive(connection, data: data) }
             else { connection.cancel() }
         }
+    }
+
+    private static func contentLength(_ head: Data) -> Int {
+        for line in String(decoding: head, as: UTF8.self).split(separator: "\r\n") {
+            let field = line.split(separator: ":", maxSplits: 1)
+            if field.count == 2, field[0].lowercased() == "content-length" {
+                return Int(field[1].trimmingCharacters(in: .whitespaces)) ?? 0
+            }
+        }
+        return 0
     }
 
     func requests() async -> [String] {
