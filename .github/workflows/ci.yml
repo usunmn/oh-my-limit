@@ -18,17 +18,10 @@ jobs:
           persist-credentials: false
       - name: Check shell syntax
         run: for f in scripts/*.sh scripts/oml; do bash -n "$f"; done
-      - name: Debug fixture launch
-        run: |
-          clang -o /tmp/spawn .github/spawn-debug.c
-          for py in /usr/bin/python3 /opt/homebrew/bin/python3; do
-            d="$(mktemp -d)"; mkdir -m 700 "$d/cwd"
-            printf '#!%s\nimport sys, os\nprint("ran", sys.executable, os.getcwd())\n' "$py" > "$d/agy peer ; literal"
-            chmod 700 "$d/agy peer ; literal"
-            echo "== $py"; /tmp/spawn "$d/agy peer ; literal" "$d/cwd" "$d/out"; cat "$d/out"
-          done
       - name: Test
-        run: scripts/test.sh
+        # Serial: the Antigravity fixtures launch python3 under 3-second timeouts, which
+        # parallel tests on a 3-core runner overrun.
+        run: scripts/test.sh --no-parallel
       - name: Build app bundle
         run: scripts/build-app.sh
       - name: Check hardening
