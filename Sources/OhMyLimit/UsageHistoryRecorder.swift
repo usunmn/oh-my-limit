@@ -13,7 +13,9 @@ final class UsageHistoryRecorder: ObservableObject {
         let file = monitor.store.directory.appendingPathComponent("usage-history.json")
         self.file = file
         history = UsageHistory.load(from: file)
-        subscription = monitor.$accounts.sink { [weak self] accounts in
+        // An unreadable account list publishes no accounts; recording it would erase every series.
+        subscription = monitor.$accounts.sink { [weak self, weak monitor] accounts in
+            guard monitor?.configurationReadable == true else { return }
             self?.record(accounts)
         }
     }
