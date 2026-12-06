@@ -18,9 +18,11 @@ jobs:
           persist-credentials: false
       - name: Check shell syntax
         run: for f in scripts/*.sh scripts/oml; do bash -n "$f"; done
+      # The Antigravity fixtures launch /usr/bin/python3 under 3-second timeouts. Its first
+      # launch and parallel launches on a 3-core runner both overrun them.
+      - name: Warm up python3
+        run: /usr/bin/python3 -c pass
       - name: Test
-        # Serial: the Antigravity fixtures launch python3 under 3-second timeouts, which
-        # parallel tests on a 3-core runner overrun.
         run: scripts/test.sh --no-parallel
       - name: Build app bundle
         run: scripts/build-app.sh
