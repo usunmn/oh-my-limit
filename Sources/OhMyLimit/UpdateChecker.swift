@@ -62,7 +62,7 @@ final class UpdateChecker: ObservableObject {
               posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0) == 0,
               posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0
         else { return nil }
-        var argv = ["/bin/bash", "-c", installCommand].map { strdup($0) } + [nil]
+        var argv = (["/bin/bash", "-c", installCommand] as [String]).map { strdup($0) } + [nil]
         var envp = ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer {
             argv.compactMap { $0 }.forEach { free($0) }
