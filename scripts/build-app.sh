@@ -25,7 +25,8 @@ IDENTITY="$(security find-identity -p codesigning 2>/dev/null \
     | awk -v name='"Oh My Limit Dev"' 'index($0, name) && $2 ~ /^[0-9A-F]{40}$/ { print $2; exit }' \
     || true)"
 IDENTITY="${IDENTITY:--}"
-# Hardened runtime makes dyld ignore DYLD_INSERT_LIBRARIES, so other processes cannot
-# load code into the binary the Keychain items trust and read the OAuth tokens.
-/usr/bin/codesign --force --options runtime --sign "$IDENTITY" "$APP"
+# Keeps other processes from loading code into the binary the Keychain items trust.
+# runtime alone lets DYLD_INSERT_LIBRARIES through when SIP is off; restrict makes dyld
+# ignore DYLD_* variables regardless, and library-validation refuses non-system dylibs.
+/usr/bin/codesign --force --options runtime,restrict,library-validation --sign "$IDENTITY" "$APP"
 printf 'Built %s\n' "$APP"
