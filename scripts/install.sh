@@ -9,7 +9,7 @@ DEST="${OHMYLIMIT_APP:-/Applications/OhMyLimit.app}"
 BUNDLE_ID="local.ohmylimit.app"
 # Designated requirement of the "Oh My Limit Dev" release identity. A bare --verify accepts
 # any signature, including an ad-hoc one anyone can make. release.sh reads this line.
-REQUIREMENT='identifier "local.ohmylimit.app" and certificate leaf = H"b8491b51cc464bba26647bdda7d0e22bd3ee69b5"'
+REQUIREMENT='identifier "local.ohmylimit.app" and certificate leaf = H"7a8f35935093d09321ac81fbf23df6b80e1c2a82"'
 
 fail() { printf 'Oh My Limit 설치 실패: %s\n' "$1" >&2; exit 1; }
 

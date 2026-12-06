@@ -199,11 +199,14 @@ CLI 버전 검사, 출력 제한, 취소와 정리를 검증합니다. OAuth 테
 ### 릴리스
 
 ```sh
-./scripts/release.sh     # GitHub 릴리스 v<버전> 생성 또는 갱신
+gh workflow run release.yml     # main에서 GitHub 릴리스 v<버전> 생성 또는 갱신
 ```
 
-`release.sh`는 `gh` 로그인 상태에서 앱을 빌드하고 `Resources/Info.plist`의 버전으로 릴리스를
-만들어, 설치 스크립트가 받는 `OhMyLimit-macOS-arm64.zip`을 올립니다.
+Release 워크플로는 저장소 비밀값(`RELEASE_CERT_P12`, `RELEASE_CERT_PASSWORD`)의 `Oh My Limit Dev`
+인증서를 임시 키체인에 넣고 `release.sh`를 실행합니다. `release.sh`는 앱을 빌드해 `install.sh`가
+고정한 인증서로 서명됐는지와 dylib 주입을 막는지 확인한 뒤, `Resources/Info.plist`의 버전으로
+릴리스를 만들어 설치 스크립트가 받는 `OhMyLimit-macOS-arm64.zip`을 올립니다. 인증서를 바꾸면
+`install.sh`의 `REQUIREMENT`도 새 인증서의 SHA-1로 바꿔야 합니다.
 
 ### 확인용 도구
 
