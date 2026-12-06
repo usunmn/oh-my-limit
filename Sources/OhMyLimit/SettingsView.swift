@@ -25,6 +25,7 @@ struct SettingsView: View {
     let setVisibleWindows: (UUID, Set<String>?) -> Void
     var initialProvider: AccountProvider = .codex
     @StateObject private var draft = AccountDraft()
+    @AppStorage("hideEmails") private var hideEmails = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -56,6 +57,8 @@ struct SettingsView: View {
                 if let error = launchAtLogin.errorMessage {
                     WarningLabel(text: error)
                 }
+                Toggle("이메일 숨기기", isOn: $hideEmails)
+                    .font(Theme.settingsBody)
             }
             if let notice = monitor.notice {
                 WarningLabel(text: notice)
@@ -179,6 +182,7 @@ private struct AccountSettingsRow: View {
     let onMoveLeft: (() -> Void)?
     let onMoveRight: (() -> Void)?
     @StateObject private var draft = AliasDraft()
+    @AppStorage("hideEmails") private var hideEmails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.small) {
@@ -319,7 +323,8 @@ private struct AccountSettingsRow: View {
         } else {
             method = "로컬 연결"
         }
-        guard let email = state.profile.oauthIdentity?.email ?? state.snapshot?.identity.email else { return method }
+        guard !hideEmails,
+              let email = state.profile.oauthIdentity?.email ?? state.snapshot?.identity.email else { return method }
         return "\(method) · \(email)"
     }
 
