@@ -22,6 +22,10 @@ jobs:
       # launch and parallel launches on a 3-core runner both overrun them.
       - name: Warm up python3
         run: /usr/bin/python3 -c pass
+      - name: Debug isolated test
+        continue-on-error: true
+        run: |
+          for i in 1 2; do time scripts/test.sh --no-parallel --filter 'localPreferredAndFreshCLIIdentity' 2>&1 | grep -E 'Test local|issue at|passed|Caught' | cut -c1-200; done
       - name: Test
         run: scripts/test.sh --no-parallel
       - name: Build app bundle
