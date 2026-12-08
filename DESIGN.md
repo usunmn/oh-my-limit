@@ -97,7 +97,10 @@ Spatial model: [scroll-body-shell](https://github.com/changeroa/StyleGallery/blo
 adapted to a bounded native card rather than a web page.
 Empty onboarding remains compact, with an existing-account button and service
 connection action. No disconnected refresh or permanent footer.
-Reset countdowns stay concise; complete local dates appear in tooltips.
+Reset lines show a concise countdown by default. The "초기화 시각" setting
+switches them to the local reset date and time, such as "내일 오후 3:00 초기화".
+The tooltip shows the other form: the complete local date for a countdown, and
+the countdown for a date and time.
 Measure the actual SwiftUI content, including errors and notices, and cap the
 height at 527 pt. Account selection and data changes must update native popover
 sizing after published state commits. Keep `height(for:)` compatible by adding

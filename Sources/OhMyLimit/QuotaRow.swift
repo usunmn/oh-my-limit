@@ -4,6 +4,7 @@ import SwiftUI
 struct QuotaRow: View {
     let window: CodexQuotaWindow
     let now: Date
+    @AppStorage(ResetTimeStyle.storageKey) private var resetTimeStyle: ResetTimeStyle = .countdown
 
     private var awaitingReset: Bool { window.hasExpired(at: now) }
 
@@ -37,8 +38,7 @@ struct QuotaRow: View {
                         Text(resetDescription).monospacedDigit()
                     }
                 }
-                .help(window.resetsAt?.formatted(date: .complete, time: .complete)
-                      ?? window.resetDescription ?? "초기화 시각 미제공")
+                .help(resetTooltip)
                 Spacer(minLength: Theme.panelCompact)
                 if window.usageKnown && !awaitingReset {
                     Text("\(max(0, 100 - window.usedPercent), specifier: "%.0f")% 남음").monospacedDigit()
@@ -57,16 +57,15 @@ struct QuotaRow: View {
     private var resetDescription: String {
         guard let reset = window.resetsAt else { return window.resetDescription ?? "초기화 시각 미제공" }
         if awaitingReset { return "초기화 시각 지남 · 다시 확인 필요" }
-        let remaining = max(1, Int(ceil(reset.timeIntervalSince(now) / 60)))
-        let duration: String
-        if remaining >= 1_440 {
-            duration = "\(remaining / 1_440)일 \((remaining % 1_440) / 60)시간"
-        } else if remaining >= 60 {
-            duration = "\(remaining / 60)시간 \(remaining % 60)분"
-        } else {
-            duration = "\(remaining)분"
+        return resetTimeStyle.text(until: reset, from: now)
+    }
+
+    private var resetTooltip: String {
+        guard let reset = window.resetsAt else { return window.resetDescription ?? "초기화 시각 미제공" }
+        if resetTimeStyle == .clock && !awaitingReset {
+            return ResetTimeStyle.countdown.text(until: reset, from: now)
         }
-        return "\(duration) 후 초기화"
+        return reset.formatted(date: .complete, time: .complete)
     }
 }
 
