@@ -26,6 +26,7 @@ struct SettingsView: View {
     var initialProvider: AccountProvider = .codex
     @StateObject private var draft = AccountDraft()
     @AppStorage("hideEmails") private var hideEmails = false
+    @AppStorage(ResetTimeStyle.storageKey) private var resetTimeStyle: ResetTimeStyle = .countdown
     @AppStorage(UsageAlertNotifier.thresholdKey) private var alertThreshold = UsageAlertNotifier.defaultThreshold
     @State private var notificationsDenied = false
 
@@ -62,6 +63,11 @@ struct SettingsView: View {
                 }
                 Toggle("이메일 숨기기", isOn: $hideEmails)
                     .font(Theme.settingsBody)
+                Picker("초기화 시각", selection: $resetTimeStyle) {
+                    Text("남은 시간").tag(ResetTimeStyle.countdown)
+                    Text("날짜·시간").tag(ResetTimeStyle.clock)
+                }
+                .font(Theme.settingsBody)
                 Picker("사용량 알림", selection: $alertThreshold) {
                     Text("끄기").tag(0)
                     Text("70%").tag(70)

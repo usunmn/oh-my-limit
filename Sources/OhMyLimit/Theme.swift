@@ -19,7 +19,7 @@ enum Theme {
     static let settingsControlSize: CGFloat = 26
     static let settingsHeaderHeight: CGFloat = 40
     static func settingsHeight(accountCount: Int) -> CGFloat {
-        min(420, 330 + CGFloat(accountCount) * 35)
+        min(420, 364 + CGFloat(accountCount) * 35)
     }
     // Concentric geometry (WWDC25 "Get to know the new design system"):
     // inner radius = outer radius - inset, and group content is padded by its
