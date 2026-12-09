@@ -58,11 +58,11 @@ extension ApplicationDelegate {
             ))
             let previewFlow = PopoverFlow()
             previewFlow.showingSettings = true
-            previewFlow.measuredHeight = Theme.settingsHeight(accountCount: model.accounts.count)
+            previewFlow.measuredHeight = Theme.settingsHeight
             content = AnyView(LivePopover(
                 monitor: model, selection: AccountSelection(), flow: previewFlow, updates: UpdateChecker(),
                 recorder: UsageHistoryRecorder(monitor: model), actions: PopoverActions(), settingsView: settings
-            ).frame(width: Theme.settingsWidth, height: Theme.settingsHeight(accountCount: model.accounts.count)))
+            ).frame(width: Theme.settingsWidth, height: Theme.settingsHeight))
         } else {
             let accounts = PreviewFixtures.accounts(scenario)
             let index = argument("--selected-account").flatMap(Int.init) ?? 0

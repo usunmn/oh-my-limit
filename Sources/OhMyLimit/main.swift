@@ -252,7 +252,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         let now = Date()
         flow.now = now
         let height = flow.showingSettings
-            ? Theme.settingsHeight(accountCount: monitor.accounts.count)
+            ? Theme.settingsHeight
             : PopoverView.height(for: monitor.accounts, notice: monitor.notice,
                                  now: now, selectedID: selection.selectedID,
                                  availableVersion: updates.availableVersion,

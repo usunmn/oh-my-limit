@@ -18,9 +18,9 @@ enum Theme {
     static let panelMenuSize: CGFloat = 20
     static let settingsControlSize: CGFloat = 26
     static let settingsHeaderHeight: CGFloat = 40
-    static func settingsHeight(accountCount: Int) -> CGFloat {
-        min(420, 364 + CGFloat(accountCount) * 35)
-    }
+    /// Settings content is taller than this with no accounts, so it scrolls at every account count.
+    static let settingsHeight: CGFloat = 420
+    static let settingsRowHeight: CGFloat = 22
     // Concentric geometry (WWDC25 "Get to know the new design system"):
     // inner radius = outer radius - inset, and group content is padded by its
     // own radius, so every text edge sits on the panel radius (10 + 12 = 22).
@@ -49,6 +49,7 @@ enum Theme {
     }
     static let settingsTitle = Font.system(size: 12, weight: .semibold)
     static let settingsBody = Font.system(size: 12)
+    static let settingsSection = Font.system(size: 11, weight: .semibold)
     static let panelSelected = Color.primary.opacity(0.10)
     static let panelTrack = Color.primary.opacity(0.15)
     static let panelPrimary = Color(nsColor: .labelColor)
@@ -72,7 +73,6 @@ enum Theme {
         adaptive(light: 0xEE7FAC, dark: 0xE24D8B), adaptive(light: 0x008A17, dark: 0x0AAC23),
         adaptive(light: 0x6A4CE2, dark: 0x9887EF), adaptive(light: 0xEC4647, dark: 0xEB6263),
     ]
-    static let account = Font.system(size: 14, weight: .semibold)
     static let body = Font.system(size: 13)
     static let caption = Font.system(size: 11)
     static let panelGroup = Color.primary.opacity(0.055)

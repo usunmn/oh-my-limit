@@ -46,51 +46,18 @@ struct SettingsView: View {
     }
 
     private var settingsContent: some View {
-        VStack(alignment: .leading, spacing: Theme.gap) {
-            panelGroup {
-                Toggle("로그인 시 실행", isOn: Binding(
-                    get: { launchAtLogin.isEnabled },
-                    set: { launchAtLogin.setEnabled($0) }
-                ))
-                .font(Theme.settingsBody)
-                .disabled(!launchAtLogin.isAvailable)
-                if launchAtLogin.status == .requiresApproval {
-                    Text("시스템 설정의 로그인 항목에서 허용해 주세요.")
-                        .font(Theme.caption)
-                }
-                if let error = launchAtLogin.errorMessage {
-                    WarningLabel(text: error)
-                }
-                Toggle("이메일 숨기기", isOn: $hideEmails)
-                    .font(Theme.settingsBody)
-                Picker("초기화 시각", selection: $resetTimeStyle) {
-                    Text("남은 시간").tag(ResetTimeStyle.countdown)
-                    Text("날짜·시간").tag(ResetTimeStyle.clock)
-                }
-                .font(Theme.settingsBody)
-                Picker("사용량 알림", selection: $alertThreshold) {
-                    Text("끄기").tag(0)
-                    Text("70%").tag(70)
-                    Text("80%").tag(80)
-                    Text("90%").tag(90)
-                }
-                .font(Theme.settingsBody)
-                if alertThreshold > 0 && notificationsDenied {
-                    Text("시스템 설정 → 알림에서 Oh My Limit을 허용해 주세요.")
-                        .font(Theme.caption)
-                }
-            }
+        VStack(alignment: .leading, spacing: Theme.gap + Theme.small) {
             if let notice = monitor.notice {
-                WarningLabel(text: notice)
+                WarningLabel(text: notice).padding(.horizontal, Theme.panelPadding)
             }
-
-            panelGroup {
-                Text("연결된 계정").font(Theme.account)
+            section("계정") {
                 if monitor.accounts.isEmpty {
                     Text("아직 연결된 계정이 없습니다.")
                         .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+                        .padding(.vertical, Theme.compact)
                 } else {
                     ForEach(monitor.accounts) { state in
+                        if state.id != monitor.accounts.first?.id { Divider() }
                         AccountSettingsRow(
                             state: state,
                             onRename: { renameAccount(state.id, $0) },
@@ -103,6 +70,7 @@ struct SettingsView: View {
                             onMoveLeft: monitor.accounts.first?.id == state.id ? nil : { move(state.id, offset: -1) },
                             onMoveRight: monitor.accounts.last?.id == state.id ? nil : { move(state.id, offset: 1) }
                         )
+                        .padding(.vertical, Theme.compact)
                         .contextMenu {
                             Button("왼쪽으로 이동") { move(state.id, offset: -1) }
                                 .disabled(monitor.accounts.first?.id == state.id)
@@ -112,18 +80,72 @@ struct SettingsView: View {
                     }
                 }
             }
-
-            panelGroup {
-                Text("계정 추가").font(Theme.account)
-                Picker("서비스", selection: $draft.selectedProvider) {
-                    Text("Codex").tag(AccountProvider.codex)
-                    Text("Claude").tag(AccountProvider.claude)
-                    Text("Antigravity").tag(AccountProvider.antigravity)
+            section("계정 추가") {
+                VStack(alignment: .leading, spacing: Theme.compact) {
+                    Picker("서비스", selection: $draft.selectedProvider) {
+                        Text("Codex").tag(AccountProvider.codex)
+                        Text("Claude").tag(AccountProvider.claude)
+                        Text("Antigravity").tag(AccountProvider.antigravity)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    connectionActions
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                connectionActions
+                .padding(.vertical, Theme.panelPadding)
             }
+            section("일반") {
+                SettingsRow(title: "로그인 시 실행") {
+                    Toggle("로그인 시 실행", isOn: Binding(
+                        get: { launchAtLogin.isEnabled },
+                        set: { launchAtLogin.setEnabled($0) }
+                    ))
+                    .controlSize(.mini)
+                } detail: {
+                    if launchAtLogin.status == .requiresApproval {
+                        Text("시스템 설정의 로그인 항목에서 허용해 주세요.")
+                            .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+                    }
+                    if let error = launchAtLogin.errorMessage {
+                        WarningLabel(text: error)
+                    }
+                }
+                .disabled(!launchAtLogin.isAvailable)
+                Divider()
+                SettingsRow(title: "이메일 숨기기") {
+                    Toggle("이메일 숨기기", isOn: $hideEmails).controlSize(.mini)
+                }
+                Divider()
+                SettingsRow(title: "초기화 시각") {
+                    Picker("초기화 시각", selection: $resetTimeStyle) {
+                        Text("남은 시간").tag(ResetTimeStyle.countdown)
+                        Text("날짜·시간").tag(ResetTimeStyle.clock)
+                    }
+                }
+                Divider()
+                SettingsRow(title: "사용량 알림") {
+                    Picker("사용량 알림", selection: $alertThreshold) {
+                        Text("끄기").tag(0)
+                        Text("70%").tag(70)
+                        Text("80%").tag(80)
+                        Text("90%").tag(90)
+                    }
+                } detail: {
+                    if alertThreshold > 0 && notificationsDenied {
+                        Text("시스템 설정 → 알림에서 Oh My Limit을 허용해 주세요.")
+                            .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+                    }
+                }
+            }
+            HStack(spacing: Theme.compact) {
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Text("버전 \(version)").font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+                }
+                Spacer(minLength: Theme.compact)
+                Button("종료") { NSApp.terminate(nil) }
+                    .controlSize(.small)
+                    .help("Oh My Limit 종료 (⌘Q)")
+            }
+            .padding(.horizontal, Theme.panelPadding)
         }
         .padding(Theme.panelInset)
     }
@@ -175,11 +197,57 @@ struct SettingsView: View {
         }
     }
 
-    private func panelGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Theme.compact, content: content)
-            .padding(Theme.panelPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .menuGroup(radius: Theme.panelGroupRadius)
+    /// A secondary header on the text line above a group that holds only rows.
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.small) {
+            Text(title).font(Theme.settingsSection).foregroundStyle(Theme.panelSecondary)
+                .padding(.horizontal, Theme.panelPadding)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0, content: content)
+                .padding(.horizontal, Theme.panelPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .menuGroup(radius: Theme.panelGroupRadius)
+        }
+    }
+}
+
+/// A label on the left and its control on the right, with any help text under them.
+private struct SettingsRow<Control: View, Detail: View>: View {
+    let title: String
+    let control: Control
+    let detail: Detail
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(title: String, @ViewBuilder control: () -> Control, @ViewBuilder detail: () -> Detail) {
+        self.title = title
+        self.control = control()
+        self.detail = detail()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.small) {
+            HStack(spacing: Theme.compact) {
+                Text(title).font(Theme.settingsBody)
+                    .foregroundStyle(isEnabled ? Theme.panelPrimary : Theme.panelSecondary)
+                    .accessibilityHidden(true)
+                Spacer(minLength: Theme.compact)
+                control
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .fixedSize()
+            }
+            .frame(minHeight: Theme.settingsRowHeight)
+            detail
+        }
+        .padding(.vertical, Theme.small)
+    }
+}
+
+extension SettingsRow where Detail == EmptyView {
+    init(title: String, @ViewBuilder control: () -> Control) {
+        self.init(title: title, control: control, detail: { EmptyView() })
     }
 }
 
@@ -257,8 +325,9 @@ private struct AccountSettingsRow: View {
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 24, height: 24)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
                     .menuIndicator(.hidden)
+                    .tint(.secondary)
                     .fixedSize()
                     .accessibilityLabel("\(state.profile.name) 계정 동작")
                 }
