@@ -31,10 +31,13 @@ struct SettingsView: View {
     @State private var notificationsDenied = false
 
     var body: some View {
-        GeometryReader { proxy in
-            DetailScrollView(width: proxy.size.width) {
-                settingsContent
+        VStack(spacing: 0) {
+            GeometryReader { proxy in
+                DetailScrollView(width: proxy.size.width) {
+                    settingsContent
+                }
             }
+            footer
         }
         .foregroundStyle(Theme.panelPrimary)
         .tint(Theme.mint)
@@ -136,18 +139,24 @@ struct SettingsView: View {
                     }
                 }
             }
-            HStack(spacing: Theme.compact) {
-                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                    Text("버전 \(version)").font(Theme.caption).foregroundStyle(Theme.panelSecondary)
-                }
-                Spacer(minLength: Theme.compact)
-                Button("종료") { NSApp.terminate(nil) }
-                    .controlSize(.small)
-                    .help("Oh My Limit 종료 (⌘Q)")
-            }
-            .padding(.horizontal, Theme.panelPadding)
         }
         .padding(Theme.panelInset)
+    }
+
+    /// Stays below the scrolling content so quitting never needs a scroll.
+    private var footer: some View {
+        HStack(spacing: Theme.compact) {
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                Text("버전 \(version)").font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+            }
+            Spacer(minLength: Theme.compact)
+            Button("종료") { NSApp.terminate(nil) }
+                .controlSize(.small)
+                .tint(.primary)
+                .help("Oh My Limit 종료 (⌘Q)")
+        }
+        .padding(.horizontal, Theme.panelTextInset)
+        .frame(height: Theme.settingsBarHeight)
     }
 
     private func move(_ id: UUID, offset: Int) {

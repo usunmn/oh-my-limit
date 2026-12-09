@@ -502,7 +502,7 @@ struct LivePopover: View {
                     .foregroundStyle(Theme.panelSecondary)
                     .padding(.leading, Theme.opticalInset(control: Theme.settingsControlSize, glyph: Theme.panelSmall * 2))
                     .padding(.trailing, Theme.panelTextInset)
-                    .frame(height: Theme.settingsHeaderHeight)
+                    .frame(height: Theme.settingsBarHeight)
                     settingsView
                 }
                 .foregroundStyle(Theme.panelPrimary)

@@ -18,7 +18,8 @@ enum Theme {
     static let panelDismissSize: CGFloat = 17
     static let panelMenuSize: CGFloat = 20
     static let settingsControlSize: CGFloat = 26
-    static let settingsHeaderHeight: CGFloat = 40
+    /// Height of the settings header and footer bars.
+    static let settingsBarHeight: CGFloat = 40
     /// Settings content is taller than this with no accounts, so it scrolls at every account count.
     static let settingsHeight: CGFloat = 420
     static let settingsRowHeight: CGFloat = 22
