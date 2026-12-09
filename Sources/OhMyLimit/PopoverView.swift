@@ -561,7 +561,7 @@ private struct AccountRing: View {
 
     var body: some View {
         Button(action: select) {
-            VStack(spacing: Theme.panelSmall) {
+            VStack(spacing: 0) {
                 ZStack {
                     Circle().stroke(Theme.panelTrack, lineWidth: Theme.ringStroke)
                     if let window, window.usedPercent > 0 {
@@ -576,14 +576,15 @@ private struct AccountRing: View {
                         .opacity(window == nil ? 0.55 : 1)
                 }
                 .frame(width: Theme.ringSize, height: Theme.ringSize)
-                .padding(.vertical, Theme.panelCompact)
+                .padding(.bottom, Theme.panelCompact)
                 Text(value).font(Theme.ringValue).foregroundStyle(Theme.panelPrimary)
                 Text(name).font(Theme.ringLabel).lineLimit(1)
                     .foregroundStyle(selected ? Theme.panelPrimary : Theme.panelSecondary)
                 Text(caption).font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary).lineLimit(1)
             }
             .frame(width: Theme.accountButtonWidth)
-            .padding(.vertical, Theme.panelCompact)
+            .padding(.top, Theme.panelGap)
+            .padding(.bottom, Theme.panelCompact)
             .menuSelection(selected)
             .contentShape(RoundedRectangle(cornerRadius: Theme.panelGroupRadius, style: .continuous))
         }
