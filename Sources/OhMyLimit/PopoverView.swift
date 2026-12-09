@@ -581,7 +581,7 @@ private struct AccountRing: View {
                 Text(caption).font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary).lineLimit(1)
             }
             .frame(width: Theme.accountButtonWidth)
-            .padding(.top, Theme.panelGap)
+            .padding(.top, Theme.panelPadding)
             .padding(.bottom, Theme.panelCompact)
             .menuSelection(selected)
             .contentShape(RoundedRectangle(cornerRadius: Theme.panelGroupRadius, style: .continuous))
