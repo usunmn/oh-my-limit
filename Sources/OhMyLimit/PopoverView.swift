@@ -202,8 +202,6 @@ struct PopoverActions {
     var selectAccount: (UUID) -> Void = { _ in }
     var refreshAll: () -> Void = {}
     var settings: () -> Void = {}
-    var addAccount: () -> Void = {}
-    var quit: () -> Void = {}
     var dismissNotice: () -> Void = {}
     var update: () -> Void = {}
     var refresh: (UUID) -> Void = { _ in }
@@ -298,26 +296,13 @@ struct PopoverView: View {
                 .help("새로고침 (⌘R)")
                 .accessibilityLabel("모든 계정 새로고침")
             }
-            Button(action: actions.addAccount) {
-                Image(systemName: "plus")
-                    .frame(width: Theme.panelControlSize, height: Theme.panelControlSize)
-            }
-            .help("계정 추가")
-            .accessibilityLabel("계정 추가")
-            Menu {
-                Button("설정…", action: actions.settings).keyboardShortcut(",")
-                Divider()
-                Button("종료", action: actions.quit).keyboardShortcut("q")
-            } label: {
+            Button(action: actions.settings) {
                 Image(systemName: "gearshape")
                     .frame(width: Theme.panelControlSize, height: Theme.panelControlSize)
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .tint(.secondary)
-            .fixedSize()
-            .help("설정 및 종료")
-            .accessibilityLabel("설정 및 종료")
+            .keyboardShortcut(",")
+            .help("설정 (⌘,)")
+            .accessibilityLabel("설정")
         }
         .buttonStyle(.borderless)
         .font(Theme.panelBody)
@@ -475,7 +460,7 @@ struct PopoverView: View {
             Text("Codex, Claude 또는 Antigravity를 연결해\n사용량과 초기화 시간을 확인하세요.")
                 .font(Theme.panelBody).foregroundStyle(Theme.panelSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("계정 연결…", action: actions.addAccount)
+            Button("계정 연결…", action: actions.settings)
                 .buttonStyle(.borderedProminent).controlSize(.regular)
                 .frame(maxWidth: .infinity)
         }

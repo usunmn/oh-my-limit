@@ -154,8 +154,6 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             },
             refreshAll: { [weak self] in self?.monitor?.refreshAll() },
             settings: { [weak self] in self?.showSettings() },
-            addAccount: { [weak self] in self?.showSettings() },
-            quit: { NSApp.terminate(nil) },
             dismissNotice: { [weak self] in self?.monitor?.clearNotice() },
             update: { [weak self] in self?.updates.update() },
             refresh: { [weak self] id in self?.monitor?.refresh(id) },
@@ -209,7 +207,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // Reclaim key status a tick later; dismissing the settings menu can
+        // Reclaim key status a tick later; dismissing a menu can
         // steal it back, leaving the panel unable to receive keyboard input.
         DispatchQueue.main.async {
             if self.panel.isVisible { self.panel.makeKey() }
@@ -379,6 +377,14 @@ final class PopoverPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    /// An accessory app has no main menu to carry Quit, so the key panel answers ⌘Q in both views.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+              event.charactersIgnoringModifiers == "q" else { return super.performKeyEquivalent(with: event) }
+        NSApp.terminate(nil)
+        return true
+    }
 }
 
 if CommandLine.arguments.contains("--probe-antigravity") {
