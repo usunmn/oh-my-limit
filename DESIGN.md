@@ -62,7 +62,8 @@ System SF typography, with the system's Korean fallback. Panel roles: title 11 p
 semibold, account 12 pt semibold, body 11 pt, caption 10.5 pt, detail value 11 pt
 semibold, ring percentage 17 pt semibold, ring account label 10.5 pt medium.
 The popover is scaled to 85%; text never goes below 10.5 pt.
-Settings retain their existing type scale (title and body 12 pt).
+Settings use title and body 12 pt, captions 11 pt, and 11 pt semibold section
+headers in the secondary label color.
 Percentages and countdown numbers use monospaced digits. Utility controls use small system typography. Long account names truncate with a full accessibility
 label; errors wrap instead of clipping.
 
@@ -76,11 +77,13 @@ edge with a 12 pt radius; group content is padded by that same 12 pt, so every
 text edge lands on one 22 pt line from the panel edge. The header title starts
 on that line and icon glyphs (not their hit areas) end on it. All rounded
 shapes use continuous corners.
-Popover width: 272 pt. A quiet one-line 34 pt header provides refresh, add and settings.
+Popover width: 272 pt. A quiet one-line 34 pt header provides refresh and settings.
 Below it, a horizontal row of 75 pt account buttons uses 48 pt rings with
 5 pt round-capped strokes, 19 pt provider marks, large percentages, account names and quota-window labels.
-Center up to three accounts in a 142 pt selector; additional accounts scroll
-horizontally in 153 pt to reserve space for native indicators. Selection has a
+Each 119 pt tile pads its ring 12 pt from the top and 7 pt from the percentage.
+The percentage, name and window label stack with no gaps, 7 pt above the tile bottom.
+Center up to three accounts in a 127 pt selector; additional accounts scroll
+horizontally in 138 pt to reserve space for native indicators. Selection has a
 subtle selected fill and visible focus outline.
 Below the selector, a quiet 12 pt-radius group with 12 pt padding shows only
 the selected account: a faint fill and a hairline edge, no shadow or layered
@@ -91,7 +94,8 @@ Use a native overlay scrollbar inside the group so an appearing scrollbar
 does not consume content width or reflow text. Keep the indicator usable and
 inset from the rounded corners; do not change global macOS scroll preferences.
 The selector and header remain visible. Detail rows have 10 pt spacing and
-4 pt progress bars. Each quota row is: label and used percent on one line,
+4 pt progress bars. Hairline dividers separate the account header, the quota
+rows and the freshness line. Each quota row is: label and used percent on one line,
 the bar, then reset countdown and remaining percent as a caption line.
 Spatial model: [scroll-body-shell](https://github.com/changeroa/StyleGallery/blob/main/patterns/viewport-shell/scroll-body-shell.md),
 adapted to a bounded native card rather than a web page.
@@ -105,8 +109,10 @@ Measure the actual SwiftUI content, including errors and notices, and cap the
 height at 527 pt. Account selection and data changes must update native popover
 sizing after published state commits. Keep `height(for:)` compatible by adding
 an optional selected ID. Settings open in the same panel at 320 pt width, using the
-same 10 pt inset, 12 pt group radius and 12 pt group padding, with a compact
-account-count-dependent height capped at 420 pt; excess content scrolls.
+same 10 pt inset, 12 pt group radius and 12 pt group padding. The panel is a fixed
+420 pt: a 40 pt header bar, the scrolling content, and a 40 pt footer bar. The
+content is taller than its viewport even with no accounts. Up to three accounts
+still leave the whole add-account section in view.
 Buttons remain real keyboard-reachable SwiftUI controls; the primary action
 uses `.borderedProminent` with the system focus ring.
 Native content-stress checks cover empty, two accounts, long labels, missing
@@ -124,8 +130,10 @@ windows, stale data, login waiting, and errors in both appearances.
   Antigravity uses its most-consumed known weekly pool.
   Its accessibility label names the account, service, window and freshness.
   Missing data, login progress, stale data and expired reset time stay distinct.
-- `AccountCard`: selected account detail: provider mark, alias and identity, quota rows, freshness/error, and
-  refresh/reconnect/disconnect actions. States: connecting, loading, live, stale,
+- `AccountCard`: selected account detail: alias and identity, quota rows, freshness/error, and
+  refresh/reconnect/disconnect actions. The card has no provider mark because the
+  selected tile shows it. The alias, identity, quota rows and freshness line share
+  one left edge, and the account menu ends on the right text edge. States: connecting, loading, live, stale,
   unauthenticated, authenticated-but-quota-unavailable, disconnected. Direct Google
   accounts retain their verified email when quota is denied, with refresh and
   reconnect actions rather than installation instructions. Freshness is always
@@ -147,7 +155,10 @@ windows, stale data, login waiting, and errors in both appearances.
   unbundled executables, App Translocation, mounted `/Volumes/` locations (including
   DMGs), previews, captures and probes never register. Normal launches delete the
   old LaunchAgent plist without bootout. The toggle is disabled in ineligible runs.
-  Show a compact connected-account list followed by one
+  Sections appear in this order: accounts, add account, general. Each section has a
+  small secondary header on the text line above its group, and each group holds
+  only rows, with hairline dividers between them. With no accounts, the accounts
+  group says so. The add-account group holds one
   provider's connection actions, chosen with a segmented control. Do not stack
   every service's setup instructions in the same viewport. Codex and Claude
   offer only the browser login. Antigravity's direct login is primary; its
@@ -155,11 +166,16 @@ windows, stale data, login waiting, and errors in both appearances.
   refresh, reconnect, cancel and disconnect actions. Direct accounts are
   independent; only the local Antigravity account follows external login. CLI
   reports without an email never inherit the previous local identity.
+  Every general row has its label on the left and its control on the right: mini
+  switches and small menu pickers. Help text sits under its row. A disabled row
+  dims its label. The account row menu uses the secondary label color.
+  The footer bar shows the app version, when the bundle has one, and a quit button.
 - `Header`: one quiet line with the small app title, a capsule badge for preview
-  data when applicable, refresh, a separate add button and a settings menu
-  containing settings and quit. Refresh retains its disabled/loading state and
-  Command-R; quit retains Command-Q. All three icons share the secondary label
-  color; the accent color never tints header chrome. Used-percent meaning comes
+  data when applicable, refresh and a settings button. The settings button opens
+  settings directly, also with Command-comma. Refresh retains its disabled/loading
+  state and Command-R. Quit lives in the settings footer. The panel itself answers
+  Command-Q in both views, because an accessory app has no main menu. Both icons
+  share the secondary label color; the accent color never tints header chrome. Used-percent meaning comes
   from each quota row's "남음" caption, not a header label.
 - Account login and login cancellation use the adaptive
   macOS link color so they remain distinct from disabled metadata in both appearances.
