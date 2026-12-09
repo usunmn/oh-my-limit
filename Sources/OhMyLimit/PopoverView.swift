@@ -18,10 +18,6 @@ struct AccountCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.panelGap) {
             HStack(alignment: .top) {
-                ProviderMark(provider: state.profile.provider)
-                    .frame(width: Theme.detailProviderSize, height: Theme.detailProviderSize)
-                    .padding(.vertical, Theme.panelSmall).padding(.trailing, Theme.panelSmall)
-                    .padding(.top, Theme.panelSmall)
                 VStack(alignment: .leading, spacing: Theme.panelSmall) {
                     Text(state.profile.name).font(Theme.panelAccount).lineLimit(1)
                         .help(state.profile.name)
@@ -65,10 +61,11 @@ struct AccountCard: View {
                 .menuIndicator(.hidden)
                 .tint(.secondary)
                 .fixedSize()
-                .padding(.trailing, -(Theme.panelMenuSize - Theme.detailProviderSize) / 2)
+                .padding(.trailing, -(Theme.panelMenuSize - Theme.panelGlyphSize) / 2)
                 .help("계정 동작")
                 .accessibilityLabel("\(state.profile.name) 계정 메뉴")
             }
+            Divider()
 
             if state.isLoggingIn {
                 HStack(spacing: Theme.panelCompact) {
@@ -137,6 +134,7 @@ struct AccountCard: View {
             }
             if let snapshot = state.snapshot {
                 let charted = state.visibleWindows.contains(where: \.usageKnown)
+                Divider()
                 HStack(spacing: Theme.panelCompact) {
                     HStack(spacing: Theme.panelSmall) {
                         if state.isRefreshing { ProgressView().controlSize(.mini) }
@@ -202,8 +200,6 @@ struct PopoverActions {
     var selectAccount: (UUID) -> Void = { _ in }
     var refreshAll: () -> Void = {}
     var settings: () -> Void = {}
-    var addAccount: () -> Void = {}
-    var quit: () -> Void = {}
     var dismissNotice: () -> Void = {}
     var update: () -> Void = {}
     var refresh: (UUID) -> Void = { _ in }
@@ -298,32 +294,19 @@ struct PopoverView: View {
                 .help("새로고침 (⌘R)")
                 .accessibilityLabel("모든 계정 새로고침")
             }
-            Button(action: actions.addAccount) {
-                Image(systemName: "plus")
-                    .frame(width: Theme.panelControlSize, height: Theme.panelControlSize)
-            }
-            .help("계정 추가")
-            .accessibilityLabel("계정 추가")
-            Menu {
-                Button("설정…", action: actions.settings).keyboardShortcut(",")
-                Divider()
-                Button("종료", action: actions.quit).keyboardShortcut("q")
-            } label: {
+            Button(action: actions.settings) {
                 Image(systemName: "gearshape")
                     .frame(width: Theme.panelControlSize, height: Theme.panelControlSize)
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .tint(.secondary)
-            .fixedSize()
-            .help("설정 및 종료")
-            .accessibilityLabel("설정 및 종료")
+            .keyboardShortcut(",")
+            .help("설정 (⌘,)")
+            .accessibilityLabel("설정")
         }
         .buttonStyle(.borderless)
         .font(Theme.panelBody)
         .foregroundStyle(Theme.panelSecondary)
         .padding(.leading, Theme.panelTextInset)
-        .padding(.trailing, Theme.opticalInset(control: Theme.panelControlSize, glyph: Theme.detailProviderSize))
+        .padding(.trailing, Theme.opticalInset(control: Theme.panelControlSize, glyph: Theme.panelGlyphSize))
         .frame(height: Theme.panelHeader)
     }
 
@@ -475,7 +458,7 @@ struct PopoverView: View {
             Text("Codex, Claude 또는 Antigravity를 연결해\n사용량과 초기화 시간을 확인하세요.")
                 .font(Theme.panelBody).foregroundStyle(Theme.panelSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("계정 연결…", action: actions.addAccount)
+            Button("계정 연결…", action: actions.settings)
                 .buttonStyle(.borderedProminent).controlSize(.regular)
                 .frame(maxWidth: .infinity)
         }
@@ -519,7 +502,7 @@ struct LivePopover: View {
                     .foregroundStyle(Theme.panelSecondary)
                     .padding(.leading, Theme.opticalInset(control: Theme.settingsControlSize, glyph: Theme.panelSmall * 2))
                     .padding(.trailing, Theme.panelTextInset)
-                    .frame(height: Theme.settingsHeaderHeight)
+                    .frame(height: Theme.settingsBarHeight)
                     settingsView
                 }
                 .foregroundStyle(Theme.panelPrimary)
@@ -576,7 +559,7 @@ private struct AccountRing: View {
 
     var body: some View {
         Button(action: select) {
-            VStack(spacing: Theme.panelSmall) {
+            VStack(spacing: 0) {
                 ZStack {
                     Circle().stroke(Theme.panelTrack, lineWidth: Theme.ringStroke)
                     if let window, window.usedPercent > 0 {
@@ -591,14 +574,15 @@ private struct AccountRing: View {
                         .opacity(window == nil ? 0.55 : 1)
                 }
                 .frame(width: Theme.ringSize, height: Theme.ringSize)
-                .padding(.vertical, Theme.panelCompact)
+                .padding(.bottom, Theme.panelCompact)
                 Text(value).font(Theme.ringValue).foregroundStyle(Theme.panelPrimary)
                 Text(name).font(Theme.ringLabel).lineLimit(1)
                     .foregroundStyle(selected ? Theme.panelPrimary : Theme.panelSecondary)
                 Text(caption).font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary).lineLimit(1)
             }
             .frame(width: Theme.accountButtonWidth)
-            .padding(.vertical, Theme.panelCompact)
+            .padding(.top, Theme.panelPadding)
+            .padding(.bottom, Theme.panelCompact)
             .menuSelection(selected)
             .contentShape(RoundedRectangle(cornerRadius: Theme.panelGroupRadius, style: .continuous))
         }
