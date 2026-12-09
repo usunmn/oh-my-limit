@@ -18,10 +18,6 @@ struct AccountCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.panelGap) {
             HStack(alignment: .top) {
-                ProviderMark(provider: state.profile.provider)
-                    .frame(width: Theme.detailProviderSize, height: Theme.detailProviderSize)
-                    .padding(.vertical, Theme.panelSmall).padding(.trailing, Theme.panelSmall)
-                    .padding(.top, Theme.panelSmall)
                 VStack(alignment: .leading, spacing: Theme.panelSmall) {
                     Text(state.profile.name).font(Theme.panelAccount).lineLimit(1)
                         .help(state.profile.name)
@@ -65,10 +61,11 @@ struct AccountCard: View {
                 .menuIndicator(.hidden)
                 .tint(.secondary)
                 .fixedSize()
-                .padding(.trailing, -(Theme.panelMenuSize - Theme.detailProviderSize) / 2)
+                .padding(.trailing, -(Theme.panelMenuSize - Theme.panelGlyphSize) / 2)
                 .help("계정 동작")
                 .accessibilityLabel("\(state.profile.name) 계정 메뉴")
             }
+            Divider()
 
             if state.isLoggingIn {
                 HStack(spacing: Theme.panelCompact) {
@@ -137,6 +134,7 @@ struct AccountCard: View {
             }
             if let snapshot = state.snapshot {
                 let charted = state.visibleWindows.contains(where: \.usageKnown)
+                Divider()
                 HStack(spacing: Theme.panelCompact) {
                     HStack(spacing: Theme.panelSmall) {
                         if state.isRefreshing { ProgressView().controlSize(.mini) }
@@ -308,7 +306,7 @@ struct PopoverView: View {
         .font(Theme.panelBody)
         .foregroundStyle(Theme.panelSecondary)
         .padding(.leading, Theme.panelTextInset)
-        .padding(.trailing, Theme.opticalInset(control: Theme.panelControlSize, glyph: Theme.detailProviderSize))
+        .padding(.trailing, Theme.opticalInset(control: Theme.panelControlSize, glyph: Theme.panelGlyphSize))
         .frame(height: Theme.panelHeader)
     }
 

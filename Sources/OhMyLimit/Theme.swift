@@ -12,7 +12,8 @@ enum Theme {
     static let selectorHeight: CGFloat = 127
     static let scrollingSelectorHeight: CGFloat = 138
     static let ringProviderSize: CGFloat = 19
-    static let detailProviderSize: CGFloat = 14
+    /// Visible width of a header or menu icon glyph, used to put the glyph on the text edge.
+    static let panelGlyphSize: CGFloat = 14
     static let panelControlSize: CGFloat = 22
     static let panelDismissSize: CGFloat = 17
     static let panelMenuSize: CGFloat = 20
