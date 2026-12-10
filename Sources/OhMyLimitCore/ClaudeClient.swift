@@ -78,10 +78,10 @@ public struct ClaudeClient: Sendable {
     /// Best-effort plan label, requested once per fetch and never retried. Any failure is nil, never a usage error.
     private func fetchPlan(accessToken: String) async -> String? {
         guard let profileURL else { return nil }
+        var request = Self.request(profileURL, accessToken: accessToken)
+        request.timeoutInterval = 5
         do {
-            let (data, response) = try await OAuthHTTPS.send(
-                Self.request(profileURL, accessToken: accessToken), limit: 262_144, resourceTimeout: 15
-            )
+            let (data, response) = try await OAuthHTTPS.send(request, limit: 262_144, resourceTimeout: 5)
             guard (200..<300).contains(response.statusCode) else { return nil }
             return ClaudeProfileParser.plan(data)
         }
