@@ -138,7 +138,7 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
 - 사용량 조회만 합니다. 추론 요청, 에이전트 작업, 프로젝트 생성은 하지 않고 웹 쿠키도 수집하지 않습니다.
 - 접속하는 곳:
   - Codex: `auth.openai.com`(로그인), `chatgpt.com`(사용량)
-  - Claude: `claude.com`·`platform.claude.com`(로그인), `api.anthropic.com`(사용량)
+  - Claude: `claude.com`·`platform.claude.com`(로그인), `api.anthropic.com`(사용량·요금제)
   - Antigravity: Google 로그인, `cloudcode-pa.googleapis.com`(계정 정보),
     `daily-cloudcode-pa.googleapis.com`(한도, 일시 장애 시 `daily-cloudcode-pa.sandbox.googleapis.com`).
     서버가 클라이언트 버전을 확인하므로, 실행 중 한 번 Antigravity 공식 업데이트 서버

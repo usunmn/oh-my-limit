@@ -157,7 +157,7 @@ enum PreviewFixtures {
                 fetchedAt: now.addingTimeInterval(-900), source: .antigravityApp
             ), error: "로컬 사용량 서버에 연결하지 못했습니다. 마지막 확인값입니다.")]
         case "claude-oauth":
-            let identity = CodexIdentity(email: "claude@example.com", accountID: "preview")
+            let identity = CodexIdentity(email: "claude@example.com", planType: "Max 20x", accountID: "preview")
             states = [AccountState(profile: AccountProfile(
                 name: "Claude", homePath: "/preview/oauth", isManaged: false,
                 provider: .claude, authentication: .oauth, oauthIdentity: identity
