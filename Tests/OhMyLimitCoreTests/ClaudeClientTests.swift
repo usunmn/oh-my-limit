@@ -174,6 +174,67 @@ struct ClaudeClientTests {
         await server.stop()
     }
 
+    @Test func profilePlanLabelsTheUsageSnapshot() async throws {
+        let server = try AntigravityLoopbackFixture { request in
+            guard request.hasPrefix("GET /profile ") else {
+                return AntigravityLoopbackFixture.response(#"{"seven_day":{"utilization":42}}"#)
+            }
+            return AntigravityLoopbackFixture.response(#"""
+            {"account":{"has_claude_max":true,"has_claude_pro":false},
+             "organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x"}}
+            """#)
+        }
+        let port = try await server.start()
+        do {
+            let client = ClaudeClient(usageURL: URL(string: "http://127.0.0.1:\(port)/usage")!,
+                                      profileURL: URL(string: "http://127.0.0.1:\(port)/profile")!)
+            let identity = CodexIdentity(email: "person@example.invalid", accountID: "acct-1")
+            let usage = try await client.fetchUsage(accessToken: "fixture", identity: identity)
+            #expect(usage.identity == CodexIdentity(email: "person@example.invalid", planType: "Max 20x", accountID: "acct-1"))
+            #expect(usage.windows.first?.usedPercent == 42)
+            let profile = try #require(await server.requests().first(where: { $0.hasPrefix("GET /profile ") }))
+            #expect(profile.lowercased().contains("\r\nanthropic-beta: oauth-2025-04-20\r\n"))
+        } catch { await server.stop(); throw error }
+        await server.stop()
+    }
+
+    @Test(arguments: [(401, ""), (500, ""), (200, "<html>sign in</html>")])
+    func profileFailureLeavesUsageAndIdentityUnchanged(_ status: Int, _ body: String) async throws {
+        let server = try AntigravityLoopbackFixture { request in
+            request.hasPrefix("GET /profile ") ? AntigravityLoopbackFixture.response(body, status: status)
+                : AntigravityLoopbackFixture.response(#"{"seven_day":{"utilization":42}}"#)
+        }
+        let port = try await server.start()
+        do {
+            let client = ClaudeClient(usageURL: URL(string: "http://127.0.0.1:\(port)/usage")!,
+                                      profileURL: URL(string: "http://127.0.0.1:\(port)/profile")!)
+            let identity = CodexIdentity(email: "person@example.invalid", planType: "Pro", accountID: "acct-1")
+            let usage = try await client.fetchUsage(accessToken: "fixture", identity: identity)
+            #expect(usage.identity == identity)
+            #expect(usage.windows.first?.usedPercent == 42)
+            #expect(await server.requests().count == 2)
+        } catch { await server.stop(); throw error }
+        await server.stop()
+    }
+
+    @Test(arguments: [
+        (#"{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x"}}"#, "Max 20x"),
+        (#"{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_5x"}}"#, "Max 5x"),
+        (#"{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_ai"}}"#, "Max"),
+        (#"{"organization":{"organization_type":"claude_pro","rate_limit_tier":"default_claude_ai"}}"#, "Pro"),
+        (#"{"organization":{"organization_type":"claude_team"}}"#, "Team"),
+        (#"{"organization":{"organization_type":"claude_enterprise"}}"#, "Enterprise"),
+        (#"{"account":{"has_claude_max":true},"organization":{"organization_type":"new_kind","rate_limit_tier":"default_claude_max_5x"}}"#, "Max 5x"),
+        (#"{"account":{"has_claude_max":false,"has_claude_pro":true},"organization":{"organization_type":null}}"#, "Pro"),
+        (#"{"account":{"has_claude_max":false,"has_claude_pro":false},"organization":{"organization_type":"new_kind"}}"#, nil),
+        ("", nil),
+        ("<html>sign in</html>", nil),
+        ("[]", nil),
+    ] as [(String, String?)])
+    func profilePlanLabels(_ json: String, _ expected: String?) {
+        #expect(ClaudeProfileParser.plan(Data(json.utf8)) == expected)
+    }
+
     @Test func retryDelayHonorsRetryAfterWithinCap() {
         #expect(ClaudeClient.retryDelay(attempt: 0, retryAfter: nil) == 0.5)
         #expect(ClaudeClient.retryDelay(attempt: 1, retryAfter: nil) == 1)

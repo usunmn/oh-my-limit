@@ -28,25 +28,37 @@ public struct ClaudeClient: Sendable {
     static let maxRetryDelay: TimeInterval = 5
 
     private let usageURL: URL
+    private let profileURL: URL?
     private let sleep: Sleep
 
     public init() {
-        self.init(usageURL: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
+        self.init(usageURL: URL(string: "https://api.anthropic.com/api/oauth/usage")!,
+                  profileURL: URL(string: "https://api.anthropic.com/api/oauth/profile")!)
     }
 
-    init(usageURL: URL, sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
+    init(usageURL: URL, profileURL: URL? = nil, sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
         self.usageURL = usageURL
+        self.profileURL = profileURL
         self.sleep = sleep
     }
 
     /// Retries 408/5xx (except 501), dropped connections, garbled JSON, and usage-shaped bodies without
     /// numbers. Never retries 401/403/429: those are the server's answer for this poll.
     public func fetchUsage(accessToken: String, identity: CodexIdentity) async throws -> CodexUsageSnapshot {
+        async let plan = fetchPlan(accessToken: accessToken)
         var attempt = 0
         while true {
             try Task.checkCancellation()
             let failure: TransientFailure
-            do { return try await fetchOnce(accessToken: accessToken, identity: identity) }
+            do {
+                let usage = try await fetchOnce(accessToken: accessToken, identity: identity)
+                guard let planType = await plan else { return usage }
+                return CodexUsageSnapshot(
+                    identity: CodexIdentity(email: identity.email, planType: planType, accountID: identity.accountID),
+                    windows: usage.windows, credits: usage.credits, fetchedAt: usage.fetchedAt,
+                    ordinaryUsageAllowed: usage.ordinaryUsageAllowed, source: usage.source
+                )
+            }
             catch let transient as TransientFailure { failure = transient }
             guard attempt + 1 < Self.maxAttempts,
                   let delay = Self.retryDelay(attempt: attempt, retryAfter: failure.retryAfter) else {
@@ -63,13 +75,31 @@ public struct ClaudeClient: Sendable {
         let retryAfter: TimeInterval?
     }
 
-    private func fetchOnce(accessToken: String, identity: CodexIdentity) async throws -> CodexUsageSnapshot {
-        var request = URLRequest(url: usageURL)
+    /// Best-effort plan label, requested once per fetch and never retried. Any failure is nil, never a usage error.
+    private func fetchPlan(accessToken: String) async -> String? {
+        guard let profileURL else { return nil }
+        var request = Self.request(profileURL, accessToken: accessToken)
+        request.timeoutInterval = 5
+        do {
+            let (data, response) = try await OAuthHTTPS.send(request, limit: 262_144, resourceTimeout: 5)
+            guard (200..<300).contains(response.statusCode) else { return nil }
+            return ClaudeProfileParser.plan(data)
+        }
+        catch { return nil }
+    }
+
+    private static func request(_ url: URL, accessToken: String) -> URLRequest {
+        var request = URLRequest(url: url)
         request.timeoutInterval = 12
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         request.setValue("OhMyLimit", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    private func fetchOnce(accessToken: String, identity: CodexIdentity) async throws -> CodexUsageSnapshot {
+        let request = Self.request(usageURL, accessToken: accessToken)
         let data: Data
         let response: HTTPURLResponse
         do {
@@ -273,5 +303,31 @@ enum ClaudeUsageParser {
         }
         return CodexQuotaWindow(id: id, label: label, usedPercent: valid ? value! : 0,
                                 windowDurationMins: duration, resetsAt: date, usageKnown: valid)
+    }
+}
+
+enum ClaudeProfileParser {
+    private static let organizationPlans = [
+        "claude_max": "Max", "claude_pro": "Pro", "claude_team": "Team", "claude_enterprise": "Enterprise",
+    ]
+    private static let maxTiers = [(marker: "max_20x", label: "Max 20x"), (marker: "max_5x", label: "Max 5x")]
+
+    /// A display-ready plan label from `/api/oauth/profile`, or nil when the plan is unknown.
+    static func plan(_ data: Data) -> String? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let organization = root["organization"] as? [String: Any]
+        let account = root["account"] as? [String: Any]
+        let plan: String
+        if let kind = organization?["organization_type"] as? String, let label = organizationPlans[kind] {
+            plan = label
+        } else if account?["has_claude_max"] as? Bool == true {
+            plan = "Max"
+        } else if account?["has_claude_pro"] as? Bool == true {
+            plan = "Pro"
+        } else {
+            return nil
+        }
+        guard plan == "Max", let tier = organization?["rate_limit_tier"] as? String else { return plan }
+        return maxTiers.first { tier.contains($0.marker) }?.label ?? plan
     }
 }
