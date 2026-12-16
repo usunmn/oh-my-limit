@@ -4,6 +4,36 @@ import Testing
 @testable import OhMyLimitCore
 
 @Suite struct CodexBarClientTests {
+    @Test func openCodeCLIReportsTheActiveWorkspace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let binary = directory.appendingPathComponent("opencode")
+        let script = #"""
+        #!/bin/sh
+        [ "$*" = "api GET /api/experimental/usage/limits" ] || exit 1
+        echo '{"location":{},"data":{"workspace":{"name":"Private"},"go":{
+          "rolling":{"percent":1,"limited":false,"resetsAt":1800000000123},
+          "weekly":{"percent":42,"limited":false,"resetsAt":1800100000000},
+          "monthly":{"percent":100,"limited":true,"resetsAt":1800200000000}}}}'
+        """#
+        try Data(script.utf8).write(to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+        let result = try await OpenCodeLimits.fetch(environment: ["PATH": directory.path])
+        let snapshot = try #require(result)
+        #expect(snapshot.windows.map(\.id) == ["opencode.primary", "opencode.secondary", "opencode.tertiary"])
+        #expect(snapshot.windows.map(\.usedPercent) == [1, 42, 100])
+        #expect(snapshot.windows.first?.resetsAt == Date(timeIntervalSince1970: 1800000000.123))
+        #expect(snapshot.identity == CodexIdentity(planType: "OpenCode Go"))
+    }
+
+    @Test func missingGoLimitsAreNotZeroUsage() throws {
+        #expect(try OpenCodeLimits.parse(Data(#"{"data":null}"#.utf8)) == nil)
+        #expect(try OpenCodeLimits.parse(Data(#"{"data":{"budgets":[]}}"#.utf8)) == nil)
+        let invalid = Data(#"{"data":{"go":{"rolling":{"percent":101,"resetsAt":1800000000000}}}}"#.utf8)
+        #expect(throws: CodexBarError.malformedResponse) { try OpenCodeLimits.parse(invalid) }
+    }
+
     private func result(_ usage: UsageSnapshot, strategy: String = "test") -> ProviderFetchResult {
         ProviderFetchResult(usage: usage, credits: nil, dashboard: nil, sourceLabel: "cli",
                             strategyID: strategy, strategyKind: .cli)

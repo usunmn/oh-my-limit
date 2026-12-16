@@ -4,6 +4,7 @@ import Foundation
 enum CodexBarError: Error, LocalizedError, Equatable {
     case processFailed, malformedResponse, agyUnavailable
     case openCodeLogin, openCodeSubscription
+    case openCodeNetwork, openCodeResponse, openCodeServer(Int?)
 
     var errorDescription: String? {
         switch self {
@@ -12,6 +13,10 @@ enum CodexBarError: Error, LocalizedError, Equatable {
         case .agyUnavailable: "agy 1.5.22 이상에서 로그인한 뒤 터미널에서 agy usage --json을 확인해 주세요."
         case .openCodeLogin: "OpenCode CLI에서 OpenCode Go 계정으로 다시 로그인한 뒤 새로고침하세요. Zen 종량제는 브라우저에서 opencode.ai에 로그인하세요."
         case .openCodeSubscription: "현재 OpenCode 계정의 Go 구독 상태를 확인해 주세요."
+        case .openCodeNetwork: "OpenCode Go 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요."
+        case .openCodeResponse: "OpenCode Go 사용량 응답을 읽을 수 없습니다. OpenCode CLI 버전을 확인해 주세요."
+        case .openCodeServer(let status):
+            "OpenCode Go 서버가 조회를 거부했습니다." + (status.map { " (HTTP \($0))" } ?? "")
         }
     }
 }
@@ -59,20 +64,35 @@ public struct CodexBarClient: Sendable {
 
     public func fetchUsage(_ provider: AccountProvider) async throws -> CodexUsageSnapshot {
         try Task.checkCancellation()
+        let request = context(for: provider)
+        if provider == .opencode {
+            do {
+                if let snapshot = try await OpenCodeLimits.fetch(environment: request.env) { return snapshot }
+            } catch {
+                try Task.checkCancellation()
+                if error is CancellationError { throw error }
+                // Older CLIs lack the usage route. Keep the CodexBarCore API fallback.
+            }
+        }
         let result: ProviderFetchResult
         do {
-            result = try await provider.descriptor.fetch(context: context(for: provider))
+            result = try await provider.descriptor.fetch(context: request)
         } catch let error as OpenCodeGoUsageError {
             try Task.checkCancellation()
             // Never replace a failed Go request with another account's browser usage.
             switch error {
             case .invalidCredentials: throw CodexBarError.openCodeLogin
             case .noSubscription: throw CodexBarError.openCodeSubscription
-            case .networkError, .apiError, .parseFailed: throw CodexBarError.processFailed
+            case .networkError: throw CodexBarError.openCodeNetwork
+            case .parseFailed: throw CodexBarError.openCodeResponse
+            case .apiError(let message):
+                let status = message.hasPrefix("HTTP ") ? Int(message.dropFirst(5).prefix(3)) : nil
+                throw CodexBarError.openCodeServer(status)
             }
         } catch {
             try Task.checkCancellation()
             if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            if provider == .opencode && error is URLError { throw CodexBarError.openCodeNetwork }
             guard provider == .opencode, error is any LocalizedError, !(error is URLError) else {
                 throw provider == .antigravity ? CodexBarError.agyUnavailable : CodexBarError.processFailed
             }
