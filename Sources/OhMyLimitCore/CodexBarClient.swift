@@ -29,8 +29,9 @@ public struct CodexBarClient: Sendable {
 
     public init() {}
 
-    func context(for provider: AccountProvider) -> ProviderFetchContext {
-        var env = ProcessInfo.processInfo.environment
+    func context(for provider: AccountProvider,
+                 environment: [String: String] = ProcessInfo.processInfo.environment) -> ProviderFetchContext {
+        var env = environment.filter { !$0.key.hasPrefix("DYLD_") }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         env["PATH"] = "\(path):/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin:\(home)/.antigravity/bin"

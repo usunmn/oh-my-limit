@@ -17,6 +17,14 @@ import Testing
         #expect(strategies.map { $0.id } == ["antigravity.cli-usage"])
     }
 
+    @Test func providerEnvironmentDropsLoaderOverrides() {
+        let context = CodexBarClient().context(for: .antigravity, environment: [
+            "DYLD_LIBRARY_PATH": "/fixture", "ANTIGRAVITY_CLI_PATH": "/fixture/agy",
+        ])
+        #expect(context.env["DYLD_LIBRARY_PATH"] == nil)
+        #expect(context.env["ANTIGRAVITY_CLI_PATH"] == "/fixture/agy")
+    }
+
     @Test func antigravityUsesNamedBucketsWithoutDuplicatingRepresentatives() throws {
         let primary = RateWindow(usedPercent: 25, windowMinutes: 300, resetsAt: nil, resetDescription: nil)
         let usage = UsageSnapshot(primary: primary, secondary: nil, extraRateWindows: [

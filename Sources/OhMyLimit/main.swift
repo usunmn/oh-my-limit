@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Darwin
 import OhMyLimitCore
 import SwiftUI
 
@@ -340,6 +341,12 @@ final class PopoverPanel: NSPanel {
         NSApp.terminate(nil)
         return true
     }
+}
+
+// Child tools can inherit the process environment independently of the fetch context.
+// Clear loader overrides before any provider, helper, or application work starts.
+for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("DYLD_") {
+    unsetenv(key)
 }
 
 if CommandLine.arguments.contains("--probe-antigravity") {
