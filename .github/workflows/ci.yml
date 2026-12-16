@@ -18,11 +18,6 @@ jobs:
           persist-credentials: false
       - name: Check shell syntax
         run: for f in scripts/*.sh scripts/oml; do bash -n "$f"; done
-      # The first launch of a freshly built test bundle is slow enough to trip the Antigravity
-      # fixtures' 3-second timeouts, and so are parallel tests on a 3-core runner. Launch the
-      # bundle once, then run every test serially.
-      - name: Build and launch tests once
-        run: scripts/test.sh --filter AntigravityClientTests || true
       - name: Test
         run: scripts/test.sh --no-parallel
       - name: Build app bundle

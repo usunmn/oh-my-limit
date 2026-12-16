@@ -1,12 +1,12 @@
+import CodexBarCore
 import Combine
+import Security
 import Foundation
 
 public struct AccountState: Identifiable, Sendable {
     public var profile: AccountProfile
     public var snapshot: CodexUsageSnapshot?
     public var isRefreshing = false
-    public var isLoggingIn = false
-    public var needsKeychainAccess = false
     public var error: String?
     public var id: UUID { profile.id }
 
@@ -46,6 +46,8 @@ public struct AccountState: Identifiable, Sendable {
         case .codex:
             let main = known.filter { $0.id.hasPrefix("codex.") }
             preferred = main.first(where: \.isWeekly) ?? main.first
+        case .opencode:
+            preferred = weekly.first ?? known.first
         case .antigravity:
             preferred = (weekly.isEmpty ? known : weekly).max { $0.usedPercent < $1.usedPercent }
         case .claude:
@@ -59,17 +61,14 @@ public struct AccountState: Identifiable, Sendable {
 
 @MainActor
 public final class UsageMonitor: ObservableObject {
-    public typealias AntigravityFetch = @Sendable () async throws -> CodexUsageSnapshot
+    public typealias Fetch = @Sendable (AccountProvider) async throws -> CodexUsageSnapshot
 
     @Published public private(set) var accounts: [AccountState] = []
     @Published public private(set) var notice: String?
     @Published public private(set) var isShuttingDown = false
     public let store: AccountStore
 
-    private let fetchAntigravity: AntigravityFetch
-    private let directAntigravity: AntigravityDirectClient
-    private let directCodex: CodexDirectClient
-    private let directClaude: ClaudeDirectClient
+    private let fetch: Fetch
     private let clock: @Sendable () -> Date
     private var operations: [UUID: Task<Void, Never>] = [:]
     private var draining: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
@@ -77,7 +76,6 @@ public final class UsageMonitor: ObservableObject {
     private var generations: [UUID: UUID] = [:]
     private var retryDates: [UUID: Date] = [:]
     private var failures: [UUID: Int] = [:]
-    private var previousLoginIdentities: [UUID: CodexIdentity] = [:]
     public private(set) var configurationReadable = true
 
     private struct CachedSnapshot: Codable {
@@ -89,38 +87,19 @@ public final class UsageMonitor: ObservableObject {
 
     public init(
         store: AccountStore,
-        fetchAntigravity: @escaping AntigravityFetch = {
-            try await AntigravityClient().fetchUsage()
-        },
-        directAntigravity: AntigravityDirectClient = AntigravityDirectClient(),
-        directCodex: CodexDirectClient = CodexDirectClient(),
-        directClaude: ClaudeDirectClient = ClaudeDirectClient(),
+        fetch: @escaping Fetch = { try await CodexBarClient().fetchUsage($0) },
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
-        self.fetchAntigravity = fetchAntigravity
-        self.directAntigravity = directAntigravity
-        self.directCodex = directCodex
-        self.directClaude = directClaude
+        self.fetch = fetch
         self.clock = clock
         do {
-            let loaded = try store.load()
-            // Codex CLI and Claude Code connections are no longer supported. Their saved
-            // entries are dropped from the list only; CLI login files stay untouched.
-            let profiles = loaded.filter { $0.provider == .antigravity || $0.authentication == .oauth }
-            let retired = loaded.filter { $0.provider != .antigravity && $0.authentication != .oauth }
-            if !retired.isEmpty {
-                do {
-                    try store.save(profiles)
-                    for profile in retired { invalidateCache(profile.id) }
-                    notice = "Codex CLI·Claude Code로 연결했던 계정 \(retired.count)개는 더 이상 지원하지 않아 목록에서 제거했습니다. "
-                        + "설정에서 ChatGPT 또는 Claude 계정으로 다시 연결해 주세요."
-                } catch {
-                    notice = "이전 연결 방식의 계정을 정리하지 못했습니다. \(error.localizedDescription)"
-                }
-            }
-            accounts = profiles.map { profile in
+            accounts = try store.load().map { profile in
                 var state = AccountState(profile: profile)
+                guard profile.usesCodexBar else {
+                    state.error = "이전 연결은 조회가 중단되었습니다. 설정에서 새 연결을 추가해 주세요."
+                    return state
+                }
                 let file = store.directory.appendingPathComponent("snapshots/\(profile.id.uuidString).json")
                 if FileManager.default.fileExists(atPath: file.path) {
                     do {
@@ -129,9 +108,7 @@ public final class UsageMonitor: ObservableObject {
                         if cached.homePath == profile.homePath,
                            (cached.provider ?? .codex) == profile.provider,
                            (cached.authentication ?? .local) == profile.authentication,
-                           profile.authentication != .oauth
-                            || (profile.oauthIdentity?.accountID != nil
-                                && cached.snapshot.identity.accountID == profile.oauthIdentity?.accountID) {
+                           cached.snapshot.source == .codexBar || cached.snapshot.source == .antigravityCLI {
                             state.snapshot = cached.snapshot
                         }
                     } catch {
@@ -146,71 +123,25 @@ public final class UsageMonitor: ObservableObject {
         }
     }
 
-    public var isWorking: Bool { accounts.contains { $0.isRefreshing || $0.isLoggingIn } }
+    /// Keep retired profiles in Settings for removal without presenting them as live meters.
+    public var activeAccounts: [AccountState] { accounts.filter { $0.profile.usesCodexBar } }
+
+    public var isWorking: Bool { accounts.contains { $0.isRefreshing } }
 
     public func clearNotice() { notice = nil }
 
     @discardableResult
-    public func connectAntigravity() -> UUID? {
+    public func connect(_ provider: AccountProvider) -> UUID? {
         guard configurationReadable else { return nil }
         if let existing = accounts.first(where: {
-            $0.profile.provider == .antigravity && $0.profile.authentication == .local
+            $0.profile.provider == provider && $0.profile.usesCodexBar
         }) {
             return existing.id
         }
         do {
             let profile = AccountProfile(
-                name: "Antigravity", homePath: FileManager.default.homeDirectoryForCurrentUser.path,
-                isManaged: false, provider: .antigravity
-            )
-            try store.save(accounts.map(\.profile) + [profile])
-            accounts.append(AccountState(profile: profile))
-            return profile.id
-        } catch {
-            notice = error.localizedDescription
-            return nil
-        }
-    }
-
-    @discardableResult
-    public func createAntigravityAccount(name: String = "") -> UUID? {
-        guard configurationReadable, !isShuttingDown else { return nil }
-        do {
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let profile = AccountProfile(
-                name: trimmed.isEmpty ? "Antigravity" : trimmed,
-                homePath: store.directory.path, isManaged: false,
-                provider: .antigravity, authentication: .oauth
-            )
-            try store.save(accounts.map(\.profile) + [profile])
-            accounts.append(AccountState(profile: profile))
-            return profile.id
-        } catch {
-            notice = error.localizedDescription
-            return nil
-        }
-    }
-
-    /// Registers a Codex account that logs in through the app's own ChatGPT OAuth flow.
-    @discardableResult
-    public func createCodexAccount(name: String = "") -> UUID? {
-        createOAuthAccount(provider: .codex, name: name)
-    }
-
-    /// Registers a Claude account with the app's own claude.ai login.
-    @discardableResult
-    public func createClaudeAccount(name: String = "") -> UUID? {
-        createOAuthAccount(provider: .claude, name: name)
-    }
-
-    private func createOAuthAccount(provider: AccountProvider, name: String) -> UUID? {
-        guard configurationReadable, !isShuttingDown else { return nil }
-        do {
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let profile = AccountProfile(
-                name: trimmed.isEmpty ? provider.displayName : trimmed,
-                homePath: store.directory.path, isManaged: false,
-                provider: provider, authentication: .oauth
+                name: provider.displayName, homePath: FileManager.default.homeDirectoryForCurrentUser.path,
+                isManaged: false, provider: provider, authentication: .codexBar
             )
             try store.save(accounts.map(\.profile) + [profile])
             accounts.append(AccountState(profile: profile))
@@ -233,20 +164,23 @@ public final class UsageMonitor: ObservableObject {
             let generation = UUID()
             generations[id] = generation
             update(id) { $0.isRefreshing = true }
-            let task = Task { [weak self, directAntigravity, directCodex, directClaude] in
+            let task = Task { [weak self] in
                 defer {
                     self?.disconnecting.remove(id)
                     self?.finish(id, generation: generation)
                 }
                 for task in pending { await task.value }
                 do {
-                    switch provider {
-                    case .antigravity:
-                        try await directAntigravity.disconnect(profileID: id)
-                    case .codex:
-                        try await directCodex.disconnect(profileID: id)
-                    case .claude:
-                        try await directClaude.disconnect(profileID: id)
+                    // Explicit removal is the only remaining operation on pre-CodexBar credentials.
+                    let status = await Task.detached {
+                        SecItemDelete([
+                            kSecClass as String: kSecClassGenericPassword,
+                            kSecAttrService as String: "local.ohmylimit.\(provider.rawValue).oauth",
+                            kSecAttrAccount as String: id.uuidString
+                        ] as CFDictionary)
+                    }.value
+                    guard status == errSecSuccess || status == errSecItemNotFound else {
+                        throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
                     }
                     guard let self else { return }
                     try self.store.save(self.accounts.filter { $0.id != id }.map(\.profile))
@@ -335,10 +269,8 @@ public final class UsageMonitor: ObservableObject {
             if let generation { draining[generation] = (id, task) }
             task.cancel()
         }
-        restoreLoginIdentity(id)
         update(id) {
             $0.isRefreshing = false
-            $0.isLoggingIn = false
         }
     }
 
@@ -359,20 +291,9 @@ public final class UsageMonitor: ObservableObject {
     }
 
     @discardableResult
-    public func authorizeKeychain(_ id: UUID) -> Task<Void, Never>? {
-        guard let profile = accounts.first(where: { $0.id == id })?.profile,
-              profile.authentication == .oauth else { return nil }
-        return refresh(id, manual: true, allowKeychainInteraction: true)
-    }
-
-    @discardableResult
     public func refresh(_ id: UUID, manual: Bool = true) -> Task<Void, Never>? {
-        refresh(id, manual: manual, allowKeychainInteraction: false)
-    }
-
-    private func refresh(_ id: UUID, manual: Bool, allowKeychainInteraction: Bool) -> Task<Void, Never>? {
         guard !isShuttingDown, !disconnecting.contains(id), operations[id] == nil,
-              let state = accounts.first(where: { $0.id == id }) else { return nil }
+              let state = accounts.first(where: { $0.id == id }), state.profile.usesCodexBar else { return nil }
         if !manual {
             if let retry = retryDates[id], clock() < retry { return nil }
             if let last = state.snapshot?.fetchedAt, state.error == nil {
@@ -381,31 +302,7 @@ public final class UsageMonitor: ObservableObject {
                 if age >= 0, age < Self.refreshInterval(for: state.profile.provider) { return nil }
             }
         }
-        let fetchUsage: AntigravityFetch
-        switch state.profile.provider {
-        case .codex:
-            fetchUsage = { [directCodex] in
-                try await directCodex.fetchUsage(
-                    profile: state.profile, allowKeychainInteraction: allowKeychainInteraction
-                )
-            }
-        case .antigravity:
-            if state.profile.authentication == .oauth {
-                fetchUsage = { [directAntigravity] in
-                    try await directAntigravity.fetchUsage(
-                        profile: state.profile, allowKeychainInteraction: allowKeychainInteraction
-                    )
-                }
-            } else {
-                fetchUsage = fetchAntigravity
-            }
-        case .claude:
-            fetchUsage = { [directClaude] in
-                try await directClaude.fetchUsage(
-                    profile: state.profile, allowKeychainInteraction: allowKeychainInteraction
-                )
-            }
-        }
+        let fetchUsage = fetch
         let pending = draining.values.filter { $0.id == id }.map(\.task)
         let generation = UUID()
         generations[id] = generation
@@ -415,12 +312,15 @@ public final class UsageMonitor: ObservableObject {
             do {
                 for task in pending { await task.value }
                 try Task.checkCancellation()
-                let snapshot = try await fetchUsage()
+                let snapshot = try await ProviderInteractionContext.$current.withValue(
+                    manual ? .userInitiated : .background
+                ) {
+                    try await fetchUsage(state.profile.provider)
+                }
                 guard !Task.isCancelled, let self, self.generations[id] == generation else { return }
                 self.update(id) {
                     $0.snapshot = snapshot
                     $0.error = nil
-                    $0.needsKeychainAccess = false
                 }
                 self.failures[id] = nil
                 self.retryDates[id] = nil
@@ -429,124 +329,12 @@ public final class UsageMonitor: ObservableObject {
                 guard !Task.isCancelled, let self, self.generations[id] == generation else { return }
                 self.update(id) {
                     $0.error = error.localizedDescription
-                    $0.needsKeychainAccess = (error as? any OAuthFailure)?.needsKeychainAccess == true
                 }
-                self.recordFailure(id, provider: state.profile.provider, error: error)
+                self.recordFailure(id, provider: state.profile.provider)
             }
         }
         operations[id] = task
         return task
-    }
-
-    @discardableResult
-    public func login(_ id: UUID, onURL: @escaping @Sendable (URL) -> Void) -> Task<Void, Never>? {
-        guard !isShuttingDown, !disconnecting.contains(id),
-              let state = accounts.first(where: { $0.id == id }) else { return nil }
-        if state.profile.provider == .antigravity && state.profile.authentication == .local {
-            notice = "Antigravity 앱 또는 agy에서 로그인한 뒤 새로고침해 주세요."
-            return nil
-        }
-        if accounts.first(where: { $0.id == id })?.isLoggingIn == true,
-           let pending = operations[id] {
-            return pending
-        }
-        guard !accounts.contains(where: \.isLoggingIn) else {
-            notice = "진행 중인 로그인을 완료해 주세요."
-            return nil
-        }
-        cancel(id)
-        let pending = draining.values.filter { $0.id == id }.map(\.task)
-        var profiles = accounts.map(\.profile)
-        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return nil }
-        let previousIdentity = profiles[index].oauthIdentity
-        profiles[index].oauthIdentity = nil
-        do { try store.save(profiles) }
-        catch { notice = error.localizedDescription; return nil }
-        previousLoginIdentities[id] = previousIdentity
-        update(id) { $0.profile.oauthIdentity = nil }
-        let generation = UUID()
-        generations[id] = generation
-        update(id) {
-            $0.isLoggingIn = true
-            $0.error = nil
-            $0.snapshot = nil
-        }
-        invalidateCache(id)
-        let task = Task { [weak self, directAntigravity, directCodex, directClaude] in
-            defer { self?.finish(id, generation: generation) }
-            do {
-                for task in pending { await task.value }
-                try Task.checkCancellation()
-                let snapshot: CodexUsageSnapshot
-                let identity: CodexIdentity
-                switch state.profile.provider {
-                case .antigravity:
-                    identity = try await directAntigravity.login(profileID: id, onURL: onURL)
-                case .codex:
-                    identity = try await directCodex.login(profileID: id, onURL: onURL)
-                case .claude:
-                    identity = try await directClaude.login(profileID: id, onURL: onURL)
-                }
-                guard let self else { return }
-                let current = !Task.isCancelled && self.generations[id] == generation
-                // The keychain already holds the new credentials, so the identity is
-                // committed even if the login was cancelled meanwhile. Only the follow-up
-                // fetch and progress state belong to the cancelled generation.
-                if !current, self.previousLoginIdentities[id] != nil {
-                    // A newer login is pending; if it fails it must restore this identity.
-                    self.previousLoginIdentities[id] = identity
-                    return
-                }
-                guard var profile = self.accounts.first(where: { $0.id == id })?.profile else { return }
-                profile.oauthIdentity = identity
-                try self.store.save(self.accounts.map { $0.id == id ? profile : $0.profile })
-                self.previousLoginIdentities[id] = nil
-                self.update(id) { $0.profile = profile }
-                guard current else { return }
-                self.update(id) {
-                    $0.isLoggingIn = false
-                    $0.isRefreshing = true
-                }
-                switch profile.provider {
-                case .antigravity:
-                    snapshot = try await directAntigravity.fetchUsage(profile: profile)
-                case .codex:
-                    snapshot = try await directCodex.fetchUsage(profile: profile)
-                case .claude:
-                    snapshot = try await directClaude.fetchUsage(profile: profile)
-                }
-                guard !Task.isCancelled, self.generations[id] == generation else { return }
-                self.update(id) {
-                    $0.snapshot = snapshot
-                    $0.error = nil
-                    $0.needsKeychainAccess = false
-                }
-                self.failures[id] = nil
-                self.retryDates[id] = nil
-                self.cache(snapshot, profile: profile)
-            } catch {
-                guard !Task.isCancelled, let self, self.generations[id] == generation else { return }
-                let authenticated = self.accounts.first(where: { $0.id == id })?.profile.oauthIdentity != nil
-                self.restoreLoginIdentity(id)
-                self.update(id) {
-                    $0.error = error.localizedDescription
-                    $0.needsKeychainAccess = (error as? any OAuthFailure)?.needsKeychainAccess == true
-                }
-                if authenticated {
-                    self.recordFailure(id, provider: state.profile.provider, error: error)
-                }
-            }
-        }
-        operations[id] = task
-        return task
-    }
-
-    private func restoreLoginIdentity(_ id: UUID) {
-        guard let identity = previousLoginIdentities.removeValue(forKey: id),
-              accounts.contains(where: { $0.id == id }) else { return }
-        update(id) { $0.profile.oauthIdentity = identity }
-        do { try store.save(accounts.map(\.profile)) }
-        catch { notice = error.localizedDescription }
     }
 
     /// Automatic refresh interval for a healthy account.
@@ -554,15 +342,10 @@ public final class UsageMonitor: ObservableObject {
         provider == .codex ? 45 : 300
     }
 
-    /// Backs off exponentially; a rate-limited account also waits at least its normal
-    /// interval or the server's Retry-After, whichever is longer.
-    private func recordFailure(_ id: UUID, provider: AccountProvider, error: any Error) {
+    private func recordFailure(_ id: UUID, provider: AccountProvider) {
         let count = min((failures[id] ?? 0) + 1, 5)
         failures[id] = count
-        var delay = min(60 * pow(2, Double(count - 1)), 900)
-        if case .rateLimited(let retryAfter)? = error as? ClaudeClientError {
-            delay = max(delay, retryAfter ?? 0, Self.refreshInterval(for: provider))
-        }
+        let delay = max(Self.refreshInterval(for: provider), min(60 * pow(2, Double(count - 1)), 900))
         retryDates[id] = clock().addingTimeInterval(delay)
     }
 
@@ -578,7 +361,6 @@ public final class UsageMonitor: ObservableObject {
         operations[id] = nil
         update(id) {
             $0.isRefreshing = false
-            $0.isLoggingIn = false
         }
     }
 

@@ -1,6 +1,5 @@
 import Foundation
 import OhMyLimitCore
-import Security
 
 enum PreviewFixtures {
     static let now = Date(timeIntervalSince1970: 1_789_400_000)
@@ -8,11 +7,11 @@ enum PreviewFixtures {
     static func accounts(_ scenario: String) -> [AccountState] {
         guard scenario != "empty" else { return [] }
         let first = AccountProfile(
-            name: "개인 계정", homePath: "/preview/oauth", isManaged: false, authentication: .oauth,
+            name: "개인 계정", homePath: "/preview/oauth", isManaged: false, authentication: .codexBar,
             oauthIdentity: CodexIdentity(email: "personal@example.com", accountID: "preview-personal")
         )
         let second = AccountProfile(
-            name: "업무 계정", homePath: "/preview/oauth", isManaged: false, authentication: .oauth,
+            name: "업무 계정", homePath: "/preview/oauth", isManaged: false, authentication: .codexBar,
             oauthIdentity: CodexIdentity(email: "work@example.com", accountID: "preview-work")
         )
         let personal = CodexUsageSnapshot(
@@ -57,12 +56,9 @@ enum PreviewFixtures {
             let identity = CodexIdentity(email: "personal@example.com", accountID: "preview-keychain")
             let profile = AccountProfile(
                 name: provider.displayName, homePath: "/preview/oauth", isManaged: false,
-                provider: provider, authentication: .oauth, oauthIdentity: identity
+                provider: provider, authentication: .codexBar, oauthIdentity: identity
             )
-            var state = AccountState(profile: profile, error: provider == .codex
-                ? CodexOAuthError.storageFailure(errSecInteractionNotAllowed).localizedDescription
-                : AntigravityOAuthError.storageFailure(errSecInteractionNotAllowed).localizedDescription)
-            state.needsKeychainAccess = true
+            var state = AccountState(profile: profile, error: "서비스 로그인을 확인해 주세요.")
             if scenario == "keychain-cached" {
                 state.snapshot = CodexUsageSnapshot(
                     identity: identity, windows: antigravityWindows,
@@ -83,7 +79,7 @@ enum PreviewFixtures {
         case "ring-boundaries":
             states = [0.0, 2, 100, 125, 34].enumerated().map { index, percent in
                 let profile = AccountProfile(
-                    name: "테스트 계정", homePath: "/preview/oauth", isManaged: false, authentication: .oauth
+                    name: "테스트 계정", homePath: "/preview/oauth", isManaged: false, authentication: .codexBar
                 )
                 return AccountState(profile: profile, snapshot: CodexUsageSnapshot(
                     identity: CodexIdentity(email: "account-\(index + 1)@example.com"),
@@ -107,14 +103,14 @@ enum PreviewFixtures {
             let identity = CodexIdentity(email: "google@example.com", planType: "Google AI Pro", accountID: "preview-google")
             let profile = AccountProfile(
                 name: "Antigravity 개인", homePath: "/preview/oauth", isManaged: false,
-                provider: .antigravity, authentication: .oauth,
+                provider: .antigravity, authentication: .codexBar,
                 oauthIdentity: scenario == "antigravity-oauth-login" ? nil : identity
             )
             var state = AccountState(profile: profile)
             if scenario == "antigravity-oauth-login" {
-                state.isLoggingIn = true
+                state.isRefreshing = true
             } else if scenario == "antigravity-oauth-denied" {
-                state.error = AntigravityOAuthError.quotaUnavailable.localizedDescription
+                state.error = "agy에서 사용량을 확인할 수 없습니다."
             } else {
                 state.snapshot = CodexUsageSnapshot(
                     identity: identity, windows: antigravityWindows, fetchedAt: now, source: .antigravityOAuth
@@ -125,7 +121,7 @@ enum PreviewFixtures {
                 let other = CodexIdentity(email: "work-google@example.com", accountID: "preview-google-work")
                 states.append(AccountState(profile: AccountProfile(
                     name: "Antigravity 업무", homePath: "/preview/oauth", isManaged: false,
-                    provider: .antigravity, authentication: .oauth, oauthIdentity: other
+                    provider: .antigravity, authentication: .codexBar, oauthIdentity: other
                 ), snapshot: CodexUsageSnapshot(
                     identity: other, windows: [antigravityWindows[0]], fetchedAt: now, source: .antigravityOAuth
                 )))
@@ -146,7 +142,7 @@ enum PreviewFixtures {
                 }, fetchedAt: now, source: .antigravityCLI
             ))]
         case "antigravity-error":
-            states = [AccountState(profile: antigravity, error: "Antigravity를 실행해 로그인하거나 공식 agy CLI를 설치해 주세요.")]
+            states = [AccountState(profile: antigravity, error: "agy CLI에서 로그인해 주세요.")]
         case "antigravity-loading":
             var loading = AccountState(profile: antigravity)
             loading.isRefreshing = true
@@ -155,12 +151,12 @@ enum PreviewFixtures {
             states = [AccountState(profile: antigravity, snapshot: CodexUsageSnapshot(
                 identity: antigravitySnapshot.identity, windows: antigravityWindows,
                 fetchedAt: now.addingTimeInterval(-900), source: .antigravityApp
-            ), error: "로컬 사용량 서버에 연결하지 못했습니다. 마지막 확인값입니다.")]
+            ), error: "사용량 조회에 실패했습니다. 마지막 확인값입니다.")]
         case "claude-oauth":
             let identity = CodexIdentity(email: "claude@example.com", accountID: "preview")
             states = [AccountState(profile: AccountProfile(
                 name: "Claude", homePath: "/preview/oauth", isManaged: false,
-                provider: .claude, authentication: .oauth, oauthIdentity: identity
+                provider: .claude, authentication: .codexBar, oauthIdentity: identity
             ), snapshot: CodexUsageSnapshot(identity: identity, windows: [
                 CodexQuotaWindow(id: "claude.session", label: "5시간", usedPercent: 12,
                     windowDurationMins: 300, resetsAt: now.addingTimeInterval(9_000)),
@@ -177,7 +173,7 @@ enum PreviewFixtures {
             states[0].snapshot = nil
             states[0].isRefreshing = true
             states[1].snapshot = nil
-            states[1].isLoggingIn = true
+            states[1].isRefreshing = true
         case "models":
             states[0].snapshot = CodexUsageSnapshot(
                 identity: CodexIdentity(email: "personal@example.com", planType: "pro"),

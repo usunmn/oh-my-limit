@@ -16,7 +16,7 @@ extension ApplicationDelegate {
                 do {
                     try store.save([
                         AccountProfile(name: "Claude", homePath: store.directory.path, isManaged: false,
-                                       provider: .claude, authentication: .oauth,
+                                       provider: .claude, authentication: .codexBar,
                                        oauthIdentity: CodexIdentity(email: "claude@example.com", accountID: "preview"))
                     ])
                 } catch {
@@ -29,14 +29,14 @@ extension ApplicationDelegate {
                 do {
                     try store.save([
                         AccountProfile(name: "개인", homePath: store.directory.path, isManaged: false,
-                                       authentication: .oauth, oauthIdentity: CodexIdentity(email: "personal@example.com")),
-                        AccountProfile(name: "업무", homePath: store.directory.path, isManaged: false,
-                                       authentication: .oauth, oauthIdentity: CodexIdentity(email: "work@example.com")),
+                                       authentication: .codexBar, oauthIdentity: CodexIdentity(email: "personal@example.com")),
+                        AccountProfile(name: "OpenCode", homePath: store.directory.path, isManaged: false, provider: .opencode,
+                                       authentication: .codexBar, oauthIdentity: CodexIdentity(email: "work@example.com")),
                         AccountProfile(name: "Claude", homePath: store.directory.path, isManaged: false,
-                                       provider: .claude, authentication: .oauth,
+                                       provider: .claude, authentication: .codexBar,
                                        oauthIdentity: CodexIdentity(email: "claude@example.com")),
                         AccountProfile(name: "Antigravity", homePath: store.directory.path, isManaged: false,
-                                       provider: .antigravity, authentication: .oauth,
+                                       provider: .antigravity, authentication: .codexBar,
                                        oauthIdentity: CodexIdentity(email: "team@example.com"))
                     ])
                 } catch {
@@ -49,10 +49,8 @@ extension ApplicationDelegate {
             let settings = AnyView(SettingsView(
                 monitor: model,
                 launchAtLogin: LaunchAtLoginController(),
-                loginAntigravity: {}, connectAntigravity: {}, openAntigravity: {}, loginCodex: {},
-                loginClaudeAccount: {},
-                renameAccount: { _, _ in }, refreshAccount: { _ in }, loginAccount: { _ in },
-                cancelLogin: { _ in }, authorizeKeychain: { _ in }, disconnectAccount: { _ in },
+                connect: { _ in }, renameAccount: { _, _ in }, refreshAccount: { _ in },
+                disconnectAccount: { _ in },
                 setVisibleWindows: { _, _ in },
                 initialProvider: scenario == "settings-claude" ? .claude : .codex
             ))

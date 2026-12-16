@@ -5,22 +5,14 @@ import SwiftUI
 @MainActor
 private final class AccountDraft: ObservableObject {
     @Published var selectedProvider: AccountProvider = .codex
-    @Published var showAntigravityLocal = false
 }
 
 struct SettingsView: View {
     @ObservedObject var monitor: UsageMonitor
     @ObservedObject var launchAtLogin: LaunchAtLoginController
-    let loginAntigravity: () -> Void
-    let connectAntigravity: () -> Void
-    let openAntigravity: () -> Void
-    let loginCodex: () -> Void
-    let loginClaudeAccount: () -> Void
+    let connect: (AccountProvider) -> Void
     let renameAccount: (UUID, String) -> Void
     let refreshAccount: (UUID) -> Void
-    let loginAccount: (UUID) -> Void
-    let cancelLogin: (UUID) -> Void
-    let authorizeKeychain: (UUID) -> Void
     let disconnectAccount: (UUID) -> Void
     let setVisibleWindows: (UUID, Set<String>?) -> Void
     var initialProvider: AccountProvider = .codex
@@ -65,9 +57,6 @@ struct SettingsView: View {
                             state: state,
                             onRename: { renameAccount(state.id, $0) },
                             onRefresh: { refreshAccount(state.id) },
-                            onLogin: { loginAccount(state.id) },
-                            onCancel: { cancelLogin(state.id) },
-                            onAuthorizeKeychain: { authorizeKeychain(state.id) },
                             onDisconnect: { disconnectAccount(state.id) },
                             onSetVisibleWindows: { setVisibleWindows(state.id, $0) },
                             onMoveLeft: monitor.accounts.first?.id == state.id ? nil : { move(state.id, offset: -1) },
@@ -88,7 +77,8 @@ struct SettingsView: View {
                     Picker("서비스", selection: $draft.selectedProvider) {
                         Text("Codex").tag(AccountProvider.codex)
                         Text("Claude").tag(AccountProvider.claude)
-                        Text("Antigravity").tag(AccountProvider.antigravity)
+                        Text("agy").tag(AccountProvider.antigravity)
+                        Text("OpenCode").tag(AccountProvider.opencode)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -166,44 +156,18 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var connectionActions: some View {
-        switch draft.selectedProvider {
-        case .codex:
-            Button(action: loginCodex) {
-                Text("ChatGPT 계정 연결").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(monitor.accounts.contains(where: \.isLoggingIn))
-            Text("브라우저에서 ChatGPT에 로그인하면 앱 키체인에 저장합니다. Codex CLI는 필요하지 않습니다.")
-                .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        case .claude:
-            Button(action: loginClaudeAccount) {
-                Text("Claude 계정 연결").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(monitor.accounts.contains(where: \.isLoggingIn))
-            Text("사용량 읽기 권한만 받아 앱 키체인에 저장합니다. Claude Code는 필요하지 않습니다.")
-                .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        case .antigravity:
-            Button(action: loginAntigravity) {
-                Text("Google 계정 연결").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(monitor.accounts.contains(where: \.isLoggingIn))
-            DisclosureGroup("로컬 앱·CLI로 연결", isExpanded: $draft.showAntigravityLocal) {
-                HStack(spacing: Theme.compact) {
-                    Button("현재 로컬 계정 연결", action: connectAntigravity)
-                        .disabled(monitor.accounts.contains {
-                            $0.profile.provider == .antigravity && $0.profile.authentication == .local
-                        })
-                    Button("앱 열기", action: openAntigravity)
-                }
-                .buttonStyle(.bordered)
-                .padding(.top, Theme.compact)
-            }
-            .font(Theme.settingsBody)
+        let provider = draft.selectedProvider
+        let connected = monitor.accounts.contains { $0.profile.provider == provider && $0.profile.usesCodexBar }
+        Button { connect(provider) } label: {
+            Text(connected ? "이미 연결됨" : "\(provider.displayName) 연결").frame(maxWidth: .infinity)
         }
+        .buttonStyle(.borderedProminent)
+        .disabled(connected)
+        Text(provider == .antigravity
+             ? "터미널에서 agy 1.5.22 이상으로 로그인하세요."
+             : "\(provider.displayName)에서 로그인한 기본 계정의 사용량을 확인합니다.")
+            .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// A secondary header on the text line above a group that holds only rows.
@@ -271,9 +235,6 @@ private struct AccountSettingsRow: View {
     let state: AccountState
     let onRename: (String) -> Void
     let onRefresh: () -> Void
-    let onLogin: () -> Void
-    let onCancel: () -> Void
-    let onAuthorizeKeychain: () -> Void
     let onDisconnect: () -> Void
     let onSetVisibleWindows: (Set<String>?) -> Void
     let onMoveLeft: (() -> Void)?
@@ -318,12 +279,7 @@ private struct AccountSettingsRow: View {
                             draft.isEditing = true
                         }
                         Button("새로고침", action: onRefresh)
-                            .disabled(state.isRefreshing || state.isLoggingIn)
-                        if state.isLoggingIn {
-                            Button("로그인 취소", action: onCancel)
-                        } else {
-                            Button(loginLabel, action: onLogin)
-                        }
+                            .disabled(state.isRefreshing || !state.profile.usesCodexBar)
                         Divider()
                         Button("왼쪽으로 이동") { onMoveLeft?() }.disabled(onMoveLeft == nil)
                         Button("오른쪽으로 이동") { onMoveRight?() }.disabled(onMoveRight == nil)
@@ -347,15 +303,6 @@ private struct AccountSettingsRow: View {
             }
             if let error = state.error {
                 WarningLabel(text: error)
-            }
-            if state.needsKeychainAccess && !state.isLoggingIn {
-                Button("키체인 접근 허용", action: onAuthorizeKeychain)
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(state.isRefreshing)
-            }
-            if state.isLoggingIn {
-                Button("로그인 취소", action: onCancel)
-                    .font(Theme.caption).buttonStyle(.borderless).foregroundStyle(Theme.link)
             }
         }
         .onAppear { draft.name = state.profile.name }
@@ -403,7 +350,6 @@ private struct AccountSettingsRow: View {
     }
 
     private var status: String {
-        if state.isLoggingIn { return "로그인 중" }
         if state.isRefreshing { return "확인 중" }
         if state.snapshot != nil { return state.isStale(at: Date()) ? "이전 값" : "정상" }
         if state.profile.oauthIdentity != nil { return "사용량 미확인" }
@@ -411,27 +357,10 @@ private struct AccountSettingsRow: View {
     }
 
     private var connectionDescription: String {
-        let method: String
-        if state.profile.authentication == .oauth {
-            switch state.profile.provider {
-            case .codex: method = "ChatGPT 직접 연결"
-            case .claude: method = "Claude 직접 연결"
-            case .antigravity: method = "Google 직접 연결"
-            }
-        } else {
-            method = "로컬 연결"
-        }
+        let method = state.profile.usesCodexBar ? "자동 조회" : "이전 연결 · 중단됨"
         guard !hideEmails,
               let email = state.profile.oauthIdentity?.email ?? state.snapshot?.identity.email else { return method }
         return "\(method) · \(email)"
-    }
-
-    private var loginLabel: String {
-        switch state.profile.provider {
-        case .codex: "ChatGPT 다시 로그인"
-        case .claude: "Claude 다시 로그인"
-        case .antigravity: state.profile.authentication == .oauth ? "Google 다시 로그인" : "Antigravity 열기"
-        }
     }
 
     private func saveAlias() {

@@ -5,12 +5,14 @@ public enum AccountProvider: String, Codable, Sendable {
     case codex
     case antigravity
     case claude
+    case opencode
 
     public var displayName: String {
         switch self {
         case .codex: "Codex"
         case .antigravity: "Antigravity"
         case .claude: "Claude"
+        case .opencode: "OpenCode"
         }
     }
 }
@@ -18,6 +20,7 @@ public enum AccountProvider: String, Codable, Sendable {
 public enum AccountAuthentication: String, Codable, Sendable {
     case local
     case oauth
+    case codexBar
 }
 
 public struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
@@ -62,6 +65,10 @@ public struct AccountProfile: Codable, Equatable, Identifiable, Sendable {
             oauthIdentity: try values.decodeIfPresent(CodexIdentity.self, forKey: .oauthIdentity),
             visibleWindowIDs: try values.decodeIfPresent([String].self, forKey: .visibleWindowIDs)
         )
+    }
+
+    public var usesCodexBar: Bool {
+        authentication == .codexBar || (authentication == .local && provider == .antigravity)
     }
 
     public var homeURL: URL { URL(fileURLWithPath: homePath, isDirectory: true) }
@@ -151,13 +158,14 @@ public struct AccountStore: Sendable {
         let homes = profiles.map {
             $0.authentication == .oauth
                 ? "oauth:\($0.id.uuidString)"
-                : "\($0.provider.rawValue):\($0.homeURL.standardizedFileURL.resolvingSymlinksInPath().path)"
+                : "\($0.authentication.rawValue):\($0.provider.rawValue):\($0.homeURL.standardizedFileURL.resolvingSymlinksInPath().path)"
         }
         guard Set(homes).count == homes.count,
               Set(profiles.map(\.id)).count == profiles.count else {
             throw AccountStoreError.duplicateHome
         }
-        guard profiles.filter({ $0.provider == .antigravity && $0.authentication == .local }).count <= 1 else {
+        let active = profiles.filter(\.usesCodexBar)
+        guard Set(active.map(\.provider)).count == active.count else {
             throw AccountStoreError.duplicateLocalProvider
         }
         guard profiles.allSatisfy({ $0.authentication != .oauth || !$0.isManaged }) else {

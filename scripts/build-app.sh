@@ -8,8 +8,17 @@ APP="$ROOT/dist/OhMyLimit.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/OhMyLimit" "$APP/Contents/MacOS/OhMyLimit"
+cp -R "$BIN/CodexBar_CodexBarCore.bundle" "$APP/Contents/Resources/"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/ThirdPartyNotices.md" "$APP/Contents/Resources/ThirdPartyNotices.md"
+# Include license texts for SwiftPM libraries linked through CodexBarCore.
+for dependency in SweetCookieKit swift-crypto swift-asn1 swift-log; do
+    for license in "$ROOT/.build/checkouts/$dependency"/LICENSE*; do
+        [[ -f "$license" ]] || continue
+        printf '\n# %s\n\n' "$dependency" >> "$APP/Contents/Resources/ThirdPartyNotices.md"
+        cat "$license" >> "$APP/Contents/Resources/ThirdPartyNotices.md"
+    done
+done
 install -m 755 "$ROOT/scripts/oml" "$APP/Contents/Resources/oml"
 ICONSET="$ROOT/.build/AppIcon.iconset"
 mkdir -p "$ICONSET"

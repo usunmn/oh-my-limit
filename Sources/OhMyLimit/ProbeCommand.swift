@@ -5,14 +5,7 @@ import OhMyLimitCore
 func runAntigravityProbe() {
     Task { @MainActor in
         do {
-            let executable: URL?
-            if let index = CommandLine.arguments.firstIndex(of: "--antigravity-cli"),
-               index + 1 < CommandLine.arguments.count {
-                executable = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-            } else {
-                executable = nil
-            }
-            let snapshot = try await AntigravityClient(executableURL: executable).fetchUsage()
+            let snapshot = try await CodexBarClient().fetchUsage(.antigravity)
             struct ProbeResult: Encodable {
                 let plan: String?
                 let windows: [CodexQuotaWindow]

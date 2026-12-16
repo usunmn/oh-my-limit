@@ -18,6 +18,7 @@ struct ProviderMark: View {
         case .codex: image = openai
         case .antigravity: image = antigravity
         case .claude: image = claude
+        case .opencode: image = NSImage(systemSymbolName: "terminal", accessibilityDescription: "OpenCode") ?? openai
         }
         // Template images tint with the foreground style in both appearances.
         image.isTemplate = true

@@ -73,6 +73,7 @@ extension CodexQuotaWindow {
 }
 
 public enum UsageSource: String, Codable, Sendable {
+    case codexBar
     case antigravityApp
     case antigravityCLI
     case antigravityIDE

@@ -6,9 +6,6 @@ struct AccountCard: View {
     let state: AccountState
     let now: Date
     let refresh: () -> Void
-    let authorizeKeychain: () -> Void
-    let login: () -> Void
-    let cancel: () -> Void
     let disconnect: () -> Void
     let history: UsageHistory
     let showingHistory: Bool
@@ -45,10 +42,7 @@ struct AccountCard: View {
                 }
                 Spacer(minLength: Theme.panelCompact)
                 Menu {
-                    Button("새로고침", action: refresh).disabled(state.isRefreshing || state.isLoggingIn)
-                    Button(state.profile.provider == .antigravity && state.profile.authentication == .local
-                           ? "Antigravity 열기" : "다시 로그인", action: login)
-                        .disabled(state.isLoggingIn)
+                    Button("새로고침", action: refresh).disabled(state.isRefreshing || !state.profile.usesCodexBar)
                     Divider()
                     Button("연결 해제", action: disconnect)
                 } label: {
@@ -67,15 +61,7 @@ struct AccountCard: View {
             }
             Divider()
 
-            if state.isLoggingIn {
-                HStack(spacing: Theme.panelCompact) {
-                    ProgressView().controlSize(.small)
-                    Text("브라우저에서 로그인을 완료해 주세요.")
-                        .font(Theme.panelBody).fixedSize(horizontal: false, vertical: true)
-                }
-                Button("로그인 취소", action: cancel).buttonStyle(.borderless).controlSize(.small)
-                    .foregroundStyle(Theme.link)
-            } else if let snapshot = state.snapshot {
+            if let snapshot = state.snapshot {
                 ForEach(state.visibleWindows) { window in
                     QuotaRow(window: window, now: now)
                 }
@@ -83,7 +69,7 @@ struct AccountCard: View {
                     Text("한도 \(state.hiddenWindowCount)개 숨김")
                         .font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
                 }
-                if snapshot.windows.isEmpty {
+                if snapshot.windows.isEmpty && snapshot.credits == nil {
                     Text("조회된 사용량 한도 정보가 없습니다.")
                         .font(Theme.panelBody).foregroundStyle(Theme.panelSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -93,7 +79,7 @@ struct AccountCard: View {
                 }
                 if let credits = snapshot.credits {
                     HStack {
-                        Text(state.profile.provider == .claude ? "추가 사용량" : "크레딧")
+                        Text(state.profile.provider == .opencode ? "비용" : (state.profile.provider == .claude ? "추가 사용량" : "크레딧"))
                             .foregroundStyle(Theme.panelSecondary)
                         Spacer()
                         Text(credits).monospacedDigit()
@@ -107,30 +93,13 @@ struct AccountCard: View {
                 }
                 .padding(.vertical, Theme.panelCompact)
             } else {
-                Text(state.profile.oauthIdentity == nil ? "아직 확인한 사용량이 없습니다." : "로그인됨 · 사용량 미확인")
-                    .font(Theme.panelBody).foregroundStyle(Theme.panelSecondary)
-                if state.profile.oauthIdentity != nil {
-                    if !state.needsKeychainAccess {
-                        Button("사용량 다시 확인", action: refresh)
-                            .buttonStyle(.borderless).controlSize(.small).foregroundStyle(Theme.mint)
-                    }
-                } else {
-                    Button(loginLabel, action: login)
-                        .buttonStyle(.borderless).controlSize(.small).foregroundStyle(Theme.link)
+                if state.profile.usesCodexBar {
+                    Text("아직 확인한 사용량이 없습니다.").font(Theme.panelBody).foregroundStyle(Theme.panelSecondary)
                 }
             }
 
             if let error = state.error {
                 WarningLabel(text: error)
-            }
-            if state.needsKeychainAccess && !state.isLoggingIn {
-                Button("키체인 접근 허용", action: authorizeKeychain)
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(state.isRefreshing)
-                    .accessibilityLabel("\(state.profile.name) 키체인 접근 허용")
-                Text("macOS 권한 창에서 ‘항상 허용’을 선택해 주세요. 기존 로그인은 유지됩니다.")
-                    .font(Theme.panelCaption).foregroundStyle(Theme.panelSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if let snapshot = state.snapshot {
                 let charted = state.visibleWindows.contains(where: \.usageKnown)
@@ -179,19 +148,7 @@ struct AccountCard: View {
         return "\(minutes / 1_440)일 전"
     }
     private var accountDescription: String {
-        switch state.profile.provider {
-        case .claude: "Claude 직접 로그인"
-        case .antigravity: state.profile.authentication == .oauth ? "Google 직접 로그인" : "Antigravity 로컬 계정"
-        case .codex: "ChatGPT 직접 로그인"
-        }
-    }
-
-    private var loginLabel: String {
-        switch state.profile.provider {
-        case .claude: "Claude 로그인"
-        case .antigravity: state.profile.authentication == .oauth ? "Google 로그인" : "Antigravity 열기 / 설치"
-        case .codex: "ChatGPT 로그인"
-        }
+        state.profile.usesCodexBar ? "자동 조회" : "이전 연결 · 중단됨"
     }
 
 }
@@ -203,9 +160,6 @@ struct PopoverActions {
     var dismissNotice: () -> Void = {}
     var update: () -> Void = {}
     var refresh: (UUID) -> Void = { _ in }
-    var authorizeKeychain: (UUID) -> Void = { _ in }
-    var login: (UUID) -> Void = { _ in }
-    var cancel: (UUID) -> Void = { _ in }
     var disconnect: (UUID) -> Void = { _ in }
     var moveAccount: (UUID, Int) -> Void = { _, _ in }
     var toggleHistory: () -> Void = {}
@@ -290,7 +244,7 @@ struct PopoverView: View {
                 }
                 .buttonStyle(.borderless)
                 .keyboardShortcut("r")
-                .disabled(accounts.contains { $0.isRefreshing || $0.isLoggingIn })
+                .disabled(accounts.contains { $0.isRefreshing })
                 .help("새로고침 (⌘R)")
                 .accessibilityLabel("모든 계정 새로고침")
             }
@@ -442,9 +396,6 @@ struct PopoverView: View {
         AccountCard(
             state: state, now: now,
             refresh: { actions.refresh(state.id) },
-            authorizeKeychain: { actions.authorizeKeychain(state.id) },
-            login: { actions.login(state.id) },
-            cancel: { actions.cancel(state.id) },
             disconnect: { actions.disconnect(state.id) },
             history: history,
             showingHistory: showingHistory,
@@ -455,7 +406,7 @@ struct PopoverView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: Theme.panelGap) {
-            Text("Codex, Claude 또는 Antigravity를 연결해\n사용량과 초기화 시간을 확인하세요.")
+            Text("Codex, Claude, agy 또는 OpenCode를 연결해\n사용량과 초기화 시간을 확인하세요.")
                 .font(Theme.panelBody).foregroundStyle(Theme.panelSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("계정 연결…", action: actions.settings)
@@ -510,7 +461,7 @@ struct LivePopover: View {
                 .menuSurface()
             } else {
                 PopoverView(
-                    accounts: monitor.accounts, notice: monitor.notice, now: flow.now,
+                    accounts: monitor.activeAccounts, notice: monitor.notice, now: flow.now,
                     selectedID: selection.selectedID, measuredHeight: flow.measuredHeight,
                     availableVersion: updates.availableVersion, updating: updates.isUpdating,
                     history: recorder.history, showingHistory: flow.showingHistory, actions: actions
@@ -541,7 +492,6 @@ private struct AccountRing: View {
     }
 
     private var caption: String {
-        if state.isLoggingIn { return "로그인 중" }
         if state.isRefreshing && state.snapshot == nil { return "조회 중" }
         guard let window else { return state.snapshot == nil ? "미확인" : "확인 필요" }
         let period: String

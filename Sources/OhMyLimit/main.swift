@@ -70,7 +70,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
                 // render LivePopover, so wait until it can read the new state.
                 DispatchQueue.main.async { [weak self] in
                     guard let self, let monitor = self.monitor else { return }
-                    let states = monitor.accounts
+                    let states = monitor.activeAccounts
                     self.selection.reconcile(accountIDs: states.map(\.id))
                     self.updateStatus(states)
                     self.updatePanelSize()
@@ -88,7 +88,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.monitor?.refreshAll(manual: false)
-                if let states = self?.monitor?.accounts { self?.updateStatus(states) }
+                if let states = self?.monitor?.activeAccounts { self?.updateStatus(states) }
                 self?.updatePanelSize()
             }
         }
@@ -157,9 +157,6 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             dismissNotice: { [weak self] in self?.monitor?.clearNotice() },
             update: { [weak self] in self?.updates.update() },
             refresh: { [weak self] id in self?.monitor?.refresh(id) },
-            authorizeKeychain: { [weak self] id in self?.monitor?.authorizeKeychain(id) },
-            login: { [weak self] id in self?.login(id) },
-            cancel: { [weak self] id in self?.monitor?.cancel(id) },
             disconnect: { [weak self] id in self?.monitor?.disconnect(id) },
             moveAccount: { [weak self] id, index in _ = self?.monitor?.move(id, to: index) },
             toggleHistory: { [weak self] in self?.toggleHistory() }
@@ -251,7 +248,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         flow.now = now
         let height = flow.showingSettings
             ? Theme.settingsHeight
-            : PopoverView.height(for: monitor.accounts, notice: monitor.notice,
+            : PopoverView.height(for: monitor.activeAccounts, notice: monitor.notice,
                                  now: now, selectedID: selection.selectedID,
                                  availableVersion: updates.availableVersion,
                                  history: historyRecorder.history, showingHistory: flow.showingHistory)
@@ -291,34 +288,11 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func woke() { monitor?.refreshAll(manual: false) }
 
-    private func login(_ id: UUID) {
-        select(id)
-        if let profile = monitor?.accounts.first(where: { $0.id == id })?.profile,
-           profile.provider == .antigravity && profile.authentication == .local {
-            openAntigravity()
-            return
-        }
-        monitor?.login(id) { url in
-            Task { @MainActor in NSWorkspace.shared.open(url) }
-        }
-    }
-
-    private func connectAntigravity() {
-        guard let id = monitor?.connectAntigravity() else { return }
+    private func connect(_ provider: AccountProvider) {
+        guard let id = monitor?.connect(provider) else { return }
         select(id)
         monitor?.refresh(id)
         flow.showingSettings = false
-    }
-
-    private func openAntigravity() {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = [
-            "/Applications/Antigravity.app", "/Applications/Antigravity IDE.app",
-            "\(home)/Applications/Antigravity.app", "\(home)/Applications/Antigravity IDE.app"
-        ]
-        if let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }),
-           NSWorkspace.shared.open(URL(fileURLWithPath: path)) { return }
-        NSWorkspace.shared.open(URL(string: "https://antigravity.google/download")!)
     }
 
     private func showSettings() {
@@ -330,28 +304,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         SettingsView(
             monitor: monitor,
             launchAtLogin: launchAtLogin,
-            loginAntigravity: { [weak self] in
-                guard let self, let id = self.monitor?.createAntigravityAccount() else { return }
-                self.login(id)
-                self.flow.showingSettings = false
-            },
-            connectAntigravity: { [weak self] in self?.connectAntigravity() },
-            openAntigravity: { [weak self] in self?.openAntigravity() },
-            loginCodex: { [weak self] in
-                guard let self, let id = self.monitor?.createCodexAccount() else { return }
-                self.login(id)
-                self.flow.showingSettings = false
-            },
-            loginClaudeAccount: { [weak self] in
-                guard let self, let id = self.monitor?.createClaudeAccount() else { return }
-                self.login(id)
-                self.flow.showingSettings = false
-            },
+            connect: { [weak self] in self?.connect($0) },
             renameAccount: { [weak self] id, name in self?.monitor?.rename(id, to: name) },
             refreshAccount: { [weak self] id in self?.monitor?.refresh(id) },
-            loginAccount: { [weak self] id in self?.login(id) },
-            cancelLogin: { [weak self] id in self?.monitor?.cancel(id) },
-            authorizeKeychain: { [weak self] id in self?.monitor?.authorizeKeychain(id) },
             disconnectAccount: { [weak self] id in self?.monitor?.disconnect(id) },
             setVisibleWindows: { [weak self] id, ids in self?.monitor?.setVisibleWindows(id, ids) }
         )
