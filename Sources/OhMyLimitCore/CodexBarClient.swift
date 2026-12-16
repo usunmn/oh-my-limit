@@ -3,12 +3,15 @@ import Foundation
 
 enum CodexBarError: Error, LocalizedError, Equatable {
     case processFailed, malformedResponse, agyUnavailable
+    case openCodeLogin, openCodeSubscription
 
     var errorDescription: String? {
         switch self {
         case .processFailed: "사용량 조회에 실패했습니다. 서비스 로그인과 접근 권한을 확인해 주세요."
         case .malformedResponse: "이 서비스의 사용량을 확인할 수 없습니다."
         case .agyUnavailable: "agy 1.5.22 이상에서 로그인한 뒤 터미널에서 agy usage --json을 확인해 주세요."
+        case .openCodeLogin: "OpenCode CLI에서 OpenCode Go 계정으로 다시 로그인한 뒤 새로고침하세요. Zen 종량제는 브라우저에서 opencode.ai에 로그인하세요."
+        case .openCodeSubscription: "현재 OpenCode 계정의 Go 구독 상태를 확인해 주세요."
         }
     }
 }
@@ -19,7 +22,15 @@ extension AccountProvider {
         case .codex: CodexProviderDescriptor.descriptor
         case .claude: ClaudeProviderDescriptor.descriptor
         case .antigravity: AntigravityProviderDescriptor.descriptor
-        case .opencode: OpenCodeProviderDescriptor.descriptor
+        case .opencode: OpenCodeGoProviderDescriptor.descriptor
+        }
+    }
+
+    var sourceMode: ProviderSourceMode {
+        switch self {
+        case .antigravity: .cli
+        case .opencode: .api
+        case .codex, .claude: .auto
         }
     }
 }
@@ -30,13 +41,14 @@ public struct CodexBarClient: Sendable {
     public init() {}
 
     func context(for provider: AccountProvider,
-                 environment: [String: String] = ProcessInfo.processInfo.environment) -> ProviderFetchContext {
+                 environment: [String: String] = ProcessInfo.processInfo.environment,
+                 source: ProviderSourceMode? = nil) -> ProviderFetchContext {
         var env = environment.filter { !$0.key.hasPrefix("DYLD_") }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         env["PATH"] = "\(path):/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin:\(home)/.antigravity/bin"
         return ProviderFetchContext(
-            runtime: .app, sourceMode: provider == .antigravity ? .cli : .auto,
+            runtime: .app, sourceMode: source ?? provider.sourceMode,
             includeCredits: true, requiresOptionalUsageCompleteness: true,
             webTimeout: 30, webDebugDumpHTML: false, verbose: false,
             env: env, settings: nil, fetcher: UsageFetcher(environment: env),
@@ -50,10 +62,30 @@ public struct CodexBarClient: Sendable {
         let result: ProviderFetchResult
         do {
             result = try await provider.descriptor.fetch(context: context(for: provider))
+        } catch let error as OpenCodeGoUsageError {
+            try Task.checkCancellation()
+            // Never replace a failed Go request with another account's browser usage.
+            switch error {
+            case .invalidCredentials: throw CodexBarError.openCodeLogin
+            case .noSubscription: throw CodexBarError.openCodeSubscription
+            case .networkError, .apiError, .parseFailed: throw CodexBarError.processFailed
+            }
         } catch {
             try Task.checkCancellation()
-            if error is CancellationError { throw error }
-            throw provider == .antigravity ? CodexBarError.agyUnavailable : CodexBarError.processFailed
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            guard provider == .opencode, error is any LocalizedError, !(error is URLError) else {
+                throw provider == .antigravity ? CodexBarError.agyUnavailable : CodexBarError.processFailed
+            }
+            // The pinned core reports missing CLI login with an internal settings error.
+            // Retain the existing web path for browser-only and pay-as-you-go users.
+            do {
+                result = try await OpenCodeProviderDescriptor.descriptor.fetch(
+                    context: context(for: .opencode, source: .web))
+            } catch {
+                try Task.checkCancellation()
+                if error is CancellationError { throw error }
+                throw CodexBarError.openCodeLogin
+            }
         }
         try Task.checkCancellation()
         return try Self.snapshot(result, provider: provider)
@@ -63,7 +95,8 @@ public struct CodexBarClient: Sendable {
         if provider == .antigravity && result.strategyID != "antigravity.cli-usage" {
             throw CodexBarError.malformedResponse
         }
-        let descriptor = provider.descriptor
+        let descriptor = provider == .opencode && result.strategyID == "opencode.web"
+            ? OpenCodeProviderDescriptor.descriptor : provider.descriptor
         let usage = result.usage.scoped(to: descriptor.id)
         let labels = descriptor.presentation.rateWindowLabels(metadata: descriptor.metadata, snapshot: usage)
         var windows: [CodexQuotaWindow] = []
@@ -94,7 +127,9 @@ public struct CodexBarClient: Sendable {
             let prefix = "antigravity-quota-summary-"
             let id = provider == .antigravity && extra.id.hasPrefix(prefix)
                 ? String(extra.id.dropFirst(prefix.count)) : "extra.\(extra.id)"
-            try append(extra.window, id: id, label: extra.title, known: extra.usageKnown)
+            // Subscription renewal is a date, not a zero-percent quota.
+            let renewal = provider == .opencode && extra.id == "renewal"
+            try append(extra.window, id: id, label: extra.title, known: extra.usageKnown && !renewal)
         }
 
         var credits: String?

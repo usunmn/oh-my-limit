@@ -163,11 +163,17 @@ struct SettingsView: View {
         }
         .buttonStyle(.borderedProminent)
         .disabled(connected)
-        Text(provider == .antigravity
-             ? "터미널에서 agy 1.5.22 이상으로 로그인하세요."
-             : "\(provider.displayName)에서 로그인한 기본 계정의 사용량을 확인합니다.")
+        Text(connectionHint(provider))
             .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func connectionHint(_ provider: AccountProvider) -> String {
+        switch provider {
+        case .antigravity: "터미널에서 agy 1.5.22 이상으로 로그인하세요."
+        case .opencode: "OpenCode Go는 CLI 로그인으로 조회합니다. Zen 종량제는 브라우저에서 opencode.ai에 로그인하세요."
+        case .codex, .claude: "\(provider.displayName)에서 로그인한 기본 계정의 사용량을 확인합니다."
+        }
     }
 
     /// A secondary header on the text line above a group that holds only rows.

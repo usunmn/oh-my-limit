@@ -41,7 +41,30 @@ import Testing
         }
     }
 
-    @Test(arguments: [AccountProvider.codex, .claude, .opencode])
+    @Test func openCodeGoUsesCLIBackedAPIWithoutLocalEstimates() async throws {
+        let provider = AccountProvider.opencode
+        let context = CodexBarClient().context(for: provider, environment: [:])
+        #expect(provider.descriptor.id == .opencodego)
+        #expect(context.sourceMode == .api)
+        let strategies = await provider.descriptor.fetchPlan.pipeline.resolveStrategies(context)
+        #expect(strategies.map { $0.id } == ["opencodego.api"])
+        let now = Date()
+        let go = OpenCodeGoUsageSnapshot(
+            hasMonthlyUsage: true, rollingUsagePercent: 12, weeklyUsagePercent: 34, monthlyUsagePercent: 56,
+            rollingResetInSec: 600, weeklyResetInSec: 7200, monthlyResetInSec: 86400,
+            renewsAt: now.addingTimeInterval(86400), updatedAt: now)
+        let snapshot = try CodexBarClient.snapshot(result(go.toUsageSnapshot(), strategy: "opencodego.api"),
+                                                  provider: provider)
+        let quotas = snapshot.windows.filter(\.usageKnown)
+        #expect(quotas.map(\.usedPercent) == [12, 34, 56])
+        #expect(quotas.compactMap(\.windowDurationMins) == [300, 10080, 43200])
+        #expect(quotas.last?.label == "Monthly")
+        #expect(quotas.first?.resetsAt == now.addingTimeInterval(600))
+        let profile = AccountProfile(name: "Go", homePath: "/", isManaged: false, provider: provider)
+        #expect(AccountState(profile: profile, snapshot: snapshot).menuWindow?.usedPercent == 34)
+    }
+
+    @Test(arguments: [AccountProvider.codex, .claude])
     func standardWindows(_ provider: AccountProvider) throws {
         let context = CodexBarClient().context(for: provider)
         #expect(context.sourceMode == .auto)
@@ -63,7 +86,7 @@ import Testing
         let cost = ProviderCostSnapshot(used: 12.34, limit: 0, currencyCode: "USD",
                                         period: "Last 30 days", updatedAt: Date())
         let usage = UsageSnapshot(primary: nil, secondary: nil, providerCost: cost, updatedAt: Date())
-        let snapshot = try CodexBarClient.snapshot(result(usage), provider: .opencode)
+        let snapshot = try CodexBarClient.snapshot(result(usage, strategy: "opencode.web"), provider: .opencode)
         #expect(snapshot.windows.isEmpty)
         #expect(snapshot.credits == "Last 30 days · 12.34 USD")
     }

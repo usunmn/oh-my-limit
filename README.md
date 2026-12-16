@@ -50,8 +50,10 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
 - Antigravity는 공식 `agy` 1.5.22 이상을 설치하고 터미널에서 `agy`로 로그인하세요.
   [공식 CLI 조회 경로](https://github.com/steipete/CodexBar/blob/1a9a8cba8b445d351b10a263bbe7317e8b0cd486/docs/antigravity.md)로
   `agy usage --json`만 사용합니다. 실패해도 내부 서버, 직접 Google OAuth, 프롬프트 방식은 사용하지 않습니다.
-- OpenCode는 지원 브라우저에서 `opencode.ai`에 로그인하세요. 기본 OpenCode 제공자를 사용합니다.
-  지출 한도가 없으면 비용만 표시하고 퍼센트를 만들지 않습니다.
+- OpenCode Go는 OpenCode CLI에서 로그인하면 5시간·주간·월간 한도 중 서버가 제공하는 항목을 자동 조회합니다.
+  앱 환경에 `OPENCODE_API_KEY`가 설정되어 있으면 해당 키가 우선합니다. 로컬 지출 추정치는 사용하지 않습니다.
+  CLI 로그인이나 API 키가 없으면 기존 웹 조회를 사용합니다. Zen 종량제는 브라우저에서 `opencode.ai`에 로그인하세요.
+  지출 한도가 없으면 비용만 표시합니다.
 
 기존 직접 로그인 계정은 설정에만 남고 자동·수동 조회가 중단됩니다. 새 연결을 추가한 뒤
 필요하면 **연결 해제 (앱 인증 삭제)**로 이전 항목과 해당 앱의 키체인 인증을 삭제하세요.
