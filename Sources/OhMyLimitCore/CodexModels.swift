@@ -81,6 +81,7 @@ public enum UsageSource: String, Codable, Sendable {
     case codexOAuth
     /// Legacy Claude Code reuse; kept so older cached snapshots still decode.
     case claudeCode
+    case claudeCLI
     case claudeOAuth
 }
 

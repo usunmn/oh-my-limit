@@ -3,6 +3,8 @@ import Combine
 import Security
 import Foundation
 
+private let claudeCLICacheDuration: TimeInterval = 15 * 60
+
 public struct AccountState: Identifiable, Sendable {
     public var profile: AccountProfile
     public var snapshot: CodexUsageSnapshot?
@@ -18,7 +20,9 @@ public struct AccountState: Identifiable, Sendable {
 
     public func isStale(at now: Date) -> Bool {
         guard let snapshot else { return false }
-        let threshold: TimeInterval = profile.provider == .codex ? 150 : 660
+        // The Claude CLI may reuse its last result for 15 minutes. Allow two timer ticks.
+        let threshold: TimeInterval = snapshot.source == .claudeCLI
+            ? claudeCLICacheDuration + 60 : (profile.provider == .codex ? 150 : 660)
         let age = now.timeIntervalSince(snapshot.fetchedAt)
         // A future fetch time means the clock moved backward: the age is unknown.
         return error != nil || age < 0 || age > threshold
@@ -76,6 +80,7 @@ public final class UsageMonitor: ObservableObject {
     private var generations: [UUID: UUID] = [:]
     private var retryDates: [UUID: Date] = [:]
     private var failures: [UUID: Int] = [:]
+    private var claudeForegroundRetry = Set<UUID>()
     public private(set) var configurationReadable = true
 
     private struct CachedSnapshot: Codable {
@@ -108,7 +113,8 @@ public final class UsageMonitor: ObservableObject {
                         if cached.homePath == profile.homePath,
                            (cached.provider ?? .codex) == profile.provider,
                            (cached.authentication ?? .local) == profile.authentication,
-                           cached.snapshot.source == .codexBar || cached.snapshot.source == .antigravityCLI {
+                           cached.snapshot.source == .codexBar || cached.snapshot.source == .antigravityCLI
+                            || (profile.provider == .claude && cached.snapshot.source == .claudeCLI) {
                             state.snapshot = cached.snapshot
                         }
                     } catch {
@@ -202,6 +208,7 @@ public final class UsageMonitor: ObservableObject {
             invalidateCache(id)
             retryDates[id] = nil
             failures[id] = nil
+            claudeForegroundRetry.remove(id)
         } catch {
             notice = "연결을 해제하지 못했습니다. \(error.localizedDescription)"
         }
@@ -292,16 +299,36 @@ public final class UsageMonitor: ObservableObject {
 
     @discardableResult
     public func refresh(_ id: UUID, manual: Bool = true) -> Task<Void, Never>? {
+        refresh(id, manual: manual, menuOpened: false)
+    }
+
+    /// Only a real menu click may retry a blocked background read with user interaction.
+    @discardableResult
+    public func refreshOnMenuOpen() -> [Task<Void, Never>] {
+        activeAccounts.compactMap { refresh($0.id, manual: false, menuOpened: true) }
+    }
+
+    private func refresh(_ id: UUID, manual: Bool, menuOpened: Bool) -> Task<Void, Never>? {
         guard !isShuttingDown, !disconnecting.contains(id), operations[id] == nil,
               let state = accounts.first(where: { $0.id == id }), state.profile.usesCodexBar else { return nil }
+        let foreground = manual || (menuOpened && state.profile.provider == .claude)
         if !manual {
-            if let retry = retryDates[id], clock() < retry { return nil }
-            if let last = state.snapshot?.fetchedAt, state.error == nil {
+            if let retry = retryDates[id], clock() < retry,
+               !(foreground && claudeForegroundRetry.contains(id)) { return nil }
+            if let snapshot = state.snapshot, state.error == nil {
                 // A negative age means the clock moved backward; treat it as due.
-                let age = clock().timeIntervalSince(last)
-                if age >= 0, age < Self.refreshInterval(for: state.profile.provider) { return nil }
+                let now = clock()
+                let age = now.timeIntervalSince(snapshot.fetchedAt)
+                let cli = snapshot.source == .claudeCLI
+                let interval = cli && !foreground ? claudeCLICacheDuration : Self.refreshInterval(for: state.profile.provider)
+                let reset = cli && snapshot.windows.contains {
+                    guard let date = $0.resetsAt else { return false }
+                    return date > snapshot.fetchedAt && date <= now
+                }
+                if !reset, age >= 0, age < interval { return nil }
             }
         }
+        claudeForegroundRetry.remove(id)
         let fetchUsage = fetch
         let pending = draining.values.filter { $0.id == id }.map(\.task)
         let generation = UUID()
@@ -313,7 +340,7 @@ public final class UsageMonitor: ObservableObject {
                 for task in pending { await task.value }
                 try Task.checkCancellation()
                 let snapshot = try await ProviderInteractionContext.$current.withValue(
-                    manual ? .userInitiated : .background
+                    foreground ? .userInitiated : .background
                 ) {
                     try await fetchUsage(state.profile.provider)
                 }
@@ -323,7 +350,9 @@ public final class UsageMonitor: ObservableObject {
                     $0.error = nil
                 }
                 self.failures[id] = nil
-                self.retryDates[id] = nil
+                // A reused result must not trigger another provider call on every 30s tick.
+                self.retryDates[id] = snapshot.source == .claudeCLI && snapshot.fetchedAt == state.snapshot?.fetchedAt
+                    ? self.clock().addingTimeInterval(60) : nil
                 self.cache(snapshot, profile: state.profile)
             } catch {
                 guard !Task.isCancelled, let self, self.generations[id] == generation else { return }
@@ -331,6 +360,15 @@ public final class UsageMonitor: ObservableObject {
                     $0.error = error.localizedDescription
                 }
                 self.recordFailure(id, provider: state.profile.provider)
+                if let failure = error as? CodexBarError {
+                    switch failure {
+                    case .claudeBackground, .claudeLogin:
+                        if !foreground { self.claudeForegroundRetry.insert(id) }
+                    case .claudeRateLimited(let date?):
+                        self.retryDates[id] = max(self.retryDates[id] ?? self.clock(), date)
+                    default: break
+                    }
+                }
             }
         }
         operations[id] = task

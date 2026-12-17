@@ -185,10 +185,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func togglePopover() {
-        if panel.isVisible { closePanel() } else { revealPopover() }
+        if panel.isVisible { closePanel() } else { revealPopover(userOpened: true) }
     }
 
-    private func revealPopover() {
+    private func revealPopover(userOpened: Bool = false) {
         guard let button = statusItem?.button, let buttonWindow = button.window else { return }
         if !panel.isVisible {
             previousApplication = NSWorkspace.shared.frontmostApplication
@@ -210,7 +210,11 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async {
             if self.panel.isVisible { self.panel.makeKey() }
         }
-        monitor?.refreshAll(manual: false)
+        if userOpened {
+            monitor?.refreshOnMenuOpen()
+        } else {
+            monitor?.refreshAll(manual: false)
+        }
     }
 
     private func positionPanel(relativeTo button: NSView, in window: NSWindow) {

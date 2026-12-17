@@ -41,7 +41,7 @@ import Testing
 
     @Test func antigravityResolvesOnlyOfficialCLI() async {
         let provider = AccountProvider.antigravity
-        let context = CodexBarClient().context(for: provider)
+        let context = CodexBarClient(useClaudeCLI: false).context(for: provider)
         let strategies = await provider.descriptor.fetchPlan.pipeline.resolveStrategies(context)
         #expect(context.sourceMode == .cli)
         #expect(strategies.map { $0.id } == ["antigravity.cli-usage"])
@@ -96,7 +96,7 @@ import Testing
 
     @Test(arguments: [AccountProvider.codex, .claude])
     func standardWindows(_ provider: AccountProvider) throws {
-        let context = CodexBarClient().context(for: provider)
+        let context = CodexBarClient(useClaudeCLI: false).context(for: provider)
         #expect(context.sourceMode == .auto)
         #expect(provider.descriptor.id.rawValue == provider.rawValue)
         let date = Date()
@@ -110,6 +110,26 @@ import Testing
         #expect(snapshot.windows.first?.resetsAt == date)
         let profile = AccountProfile(name: "Test", homePath: "/", isManaged: false, provider: provider)
         #expect(AccountState(profile: profile, snapshot: snapshot).menuWindow?.usedPercent == 104)
+    }
+
+    @Test func explicitClaudeCLIIsScopedAndMarked() throws {
+        let client = CodexBarClient(useClaudeCLI: true)
+        #expect(client.context(for: .claude).sourceMode == .cli)
+        #expect(client.context(for: .codex).sourceMode == .auto)
+        let window = RateWindow(usedPercent: 0, windowMinutes: 300, resetsAt: nil, resetDescription: nil)
+        let usage = UsageSnapshot(primary: window, secondary: nil, updatedAt: Date())
+        let snapshot = try CodexBarClient.snapshot(result(usage, strategy: "claude.cli"), provider: .claude)
+        #expect(snapshot.source == .claudeCLI)
+        #expect(snapshot.fetchedAt == usage.updatedAt)
+    }
+
+    @Test func claudeErrorsAreSanitized() {
+        let date = Date()
+        #expect(CodexBarError.claude(ClaudeOAuthFetchError.rateLimited(retryAfter: date),
+                                    background: true) == .claudeRateLimited(date))
+        #expect(CodexBarError.claude(ClaudeStatusProbeError.parseFailed("private"),
+                                    background: true) == .claudeResponse)
+        #expect(CodexBarError.claude(URLError(.timedOut), background: true) == .claudeNetwork)
     }
 
     @Test func spendWithoutLimitIsNotAPercentage() throws {

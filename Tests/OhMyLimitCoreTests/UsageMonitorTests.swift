@@ -1,3 +1,4 @@
+import CodexBarCore
 import Combine
 import Foundation
 import Testing
@@ -280,6 +281,78 @@ struct UsageMonitorTests {
 
         #expect(restored.accounts[0].snapshot == anonymous)
         #expect(restored.accounts[0].snapshot?.identity.email == nil)
+    }
+
+    @Test func menuClickRecoversBlockedClaudeReadOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let data = snapshot()
+        let monitor = UsageMonitor(store: AccountStore(directory: root), fetch: { _ in
+            guard ProviderInteractionContext.current == .userInitiated else { throw CodexBarError.claudeBackground }
+            return data
+        }, clock: { data.fetchedAt })
+        let id = try #require(monitor.connect(.claude))
+        await (try #require(monitor.refresh(id, manual: false))).value
+        #expect(monitor.accounts.first?.error != nil)
+        #expect(monitor.refreshAll(manual: false).isEmpty)
+        await (try #require(monitor.refreshOnMenuOpen().first)).value
+        #expect(monitor.accounts.first?.snapshot == data)
+        #expect(monitor.accounts.first?.error == nil)
+        #expect(monitor.refreshOnMenuOpen().isEmpty)
+    }
+
+    @Test func menuClickHonorsClaudeRetryAfter() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clock = MonitorClock(now)
+        let retry = now.addingTimeInterval(1200)
+        let monitor = UsageMonitor(store: AccountStore(directory: root), fetch: { _ in
+            throw CodexBarError.claudeRateLimited(retry)
+        }, clock: { clock.now })
+        let id = try #require(monitor.connect(.claude))
+        await (try #require(monitor.refresh(id, manual: false))).value
+        clock.advance(by: 1199)
+        #expect(monitor.refreshOnMenuOpen().isEmpty)
+        clock.advance(by: 1)
+        await (try #require(monitor.refresh(id, manual: false))).value
+    }
+
+    @Test func claudeCLICacheKeepsOriginalObservationTime() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clock = MonitorClock(now)
+        let data = CodexUsageSnapshot(identity: CodexIdentity(), windows: snapshot().windows,
+                                      fetchedAt: now, source: .claudeCLI)
+        let monitor = UsageMonitor(store: AccountStore(directory: root), fetch: { _ in data }, clock: { clock.now })
+        let id = try #require(monitor.connect(.claude))
+        await (try #require(monitor.refresh(id))).value
+        clock.advance(by: 899)
+        #expect(!monitor.accounts[0].isStale(at: clock.now))
+        #expect(monitor.refresh(id, manual: false) == nil)
+        clock.advance(by: 1)
+        await (try #require(monitor.refresh(id, manual: false))).value
+        #expect(monitor.refresh(id, manual: false) == nil)
+        let restored = UsageMonitor(store: monitor.store)
+        #expect(restored.accounts[0].snapshot == data)
+        clock.advance(by: 61)
+        #expect(restored.accounts[0].isStale(at: clock.now))
+    }
+
+    @Test func claudeResetEndsCacheEarly() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clock = MonitorClock(now)
+        let window = CodexQuotaWindow(id: "claude.session", label: "5시간", usedPercent: 80,
+                                      windowDurationMins: 300, resetsAt: now.addingTimeInterval(180))
+        let data = CodexUsageSnapshot(identity: CodexIdentity(), windows: [window], fetchedAt: now, source: .claudeCLI)
+        let monitor = UsageMonitor(store: AccountStore(directory: root), fetch: { _ in data }, clock: { clock.now })
+        let id = try #require(monitor.connect(.claude))
+        await (try #require(monitor.refresh(id))).value
+        clock.advance(by: 179)
+        #expect(monitor.refreshOnMenuOpen().isEmpty)
+        clock.advance(by: 1)
+        await (try #require(monitor.refresh(id, manual: false))).value
+        #expect(monitor.refresh(id, manual: false) == nil)
     }
 
     @Test func failureKeepsTheLastSuccessfulSnapshotAndBacksOff() async throws {

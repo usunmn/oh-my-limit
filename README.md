@@ -47,6 +47,9 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
 **CodexBar 앱이나 CLI를 설치할 필요가 없습니다.** **설정 → 계정 추가**에서 서비스를 선택하고 연결합니다.
 
 - Codex와 Claude는 CodexBarCore의 자동 조회를 사용합니다. Codex CLI와 Claude Code에서 먼저 로그인하세요.
+  Claude 자동 조회가 반복해서 실패하면 **설정 → 일반 → Claude Code로 조회**를 켜 보세요.
+  이 옵션은 백그라운드에서도 Claude Code를 실행하며 키체인 접근 요청이 나타날 수 있습니다.
+  메뉴를 직접 열면 인증 등의 문제로 실패한 Claude 자동 조회를 한 번 다시 시도합니다.
 - Antigravity는 공식 `agy` 1.5.22 이상을 설치하고 터미널에서 `agy`로 로그인하세요.
   [공식 CLI 조회 경로](https://github.com/steipete/CodexBar/blob/1a9a8cba8b445d351b10a263bbe7317e8b0cd486/docs/antigravity.md)로
   `agy usage --json`만 사용합니다. 실패해도 내부 서버, 직접 Google OAuth, 프롬프트 방식은 사용하지 않습니다.
@@ -91,7 +94,8 @@ oml uninstall   # 앱, 계정 데이터, 키체인 로그인 정보, 설정, oml
   별도 행으로 보여줍니다. Antigravity가 새로운 종류의 한도를 보내도 버리지 않고 표시합니다.
 - CodexBarCore가 사용량을 알 수 없다고 표시한 한도는 **알 수 없음**으로 표시합니다.
 - 초기화 시각이 지나도 잔여량이 복원됐다고 가정하지 않습니다.
-- 정상일 때 Codex는 약 1분, Claude, Antigravity, OpenCode는 5분마다 확인합니다. 메뉴를 열거나
+- 정상일 때 Codex는 약 1분, Claude, Antigravity, OpenCode는 5분마다 확인합니다.
+  Claude Code에서 받은 값은 백그라운드에서 15분마다 확인하며, 메뉴를 직접 열면 5분부터 갱신합니다. 메뉴를 열거나
   잠자기에서 돌아오면 이 주기에 따라 오래된 값을 갱신합니다.
 - 실패하면 마지막 성공값을 유지하고 자동 재시도 간격을 최대 15분까지 늘립니다.
   중복 요청은 합치며, 수동 새로고침은 재시도 대기를 건너뜁니다.

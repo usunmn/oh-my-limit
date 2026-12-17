@@ -18,6 +18,7 @@ struct SettingsView: View {
     var initialProvider: AccountProvider = .codex
     @StateObject private var draft = AccountDraft()
     @AppStorage("hideEmails") private var hideEmails = false
+    @AppStorage(CodexBarClient.claudeCLIKey) private var useClaudeCLI = false
     @AppStorage(ResetTimeStyle.storageKey) private var resetTimeStyle: ResetTimeStyle = .countdown
     @AppStorage(UsageAlertNotifier.thresholdKey) private var alertThreshold = UsageAlertNotifier.defaultThreshold
     @State private var notificationsDenied = false
@@ -87,6 +88,18 @@ struct SettingsView: View {
                 .padding(.vertical, Theme.panelPadding)
             }
             section("일반") {
+                if let claude = monitor.activeAccounts.first(where: { $0.profile.provider == .claude }) {
+                    SettingsRow(title: "Claude Code로 조회") {
+                        Toggle("Claude Code로 조회", isOn: $useClaudeCLI)
+                            .disabled(claude.isRefreshing)
+                            .onChange(of: useClaudeCLI) { _, _ in refreshAccount(claude.id) }
+                    } detail: {
+                        Text("켜면 백그라운드에서도 Claude Code를 실행해 사용량을 확인합니다. macOS 키체인 허용 창이 나타날 수 있습니다.")
+                            .font(Theme.caption).foregroundStyle(Theme.panelSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Divider()
+                }
                 SettingsRow(title: "로그인 시 실행") {
                     Toggle("로그인 시 실행", isOn: Binding(
                         get: { launchAtLogin.isEnabled },
