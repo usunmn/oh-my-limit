@@ -1,4 +1,4 @@
-import CodexBarCore
+import enum CodexBarCore.ProviderInteractionContext
 import Combine
 import Foundation
 import Testing
